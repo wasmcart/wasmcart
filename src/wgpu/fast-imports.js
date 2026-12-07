@@ -20,6 +20,12 @@
 //     can reuse the address);
 //   - the BigInt offsets converted as the glue converts them, without its
 //     function call.
+// A render bundle encoder's calls are served the same way (a renderer that
+// records its draws into bundles makes them in place of the pass's), with the
+// holds the release tracker keeps for them (release.js: what a bundle encoder
+// names stays alive while the encoder, and the bundle it finishes, do) made
+// directly instead of through the tracker's lookup recorder; and a pass's
+// executeBundles reads its list into a reused array.
 // The answers are the glue's: the same objects, arguments and order of calls.
 // WASMCART_WGPU_FAST_IMPORTS=0 (Node) or the embedder's fastImports: false
 // keeps every call on the general path.
@@ -39,7 +45,20 @@ export const FAST_IMPORT_NAMES = [
   'wgpuRenderPassEncoderDrawIndirect',
   'wgpuRenderPassEncoderDrawIndexedIndirect',
   'wgpuQueueWriteBuffer',
+  'wgpuRenderPassEncoderExecuteBundles',
+  'wgpuRenderBundleEncoderSetPipeline',
+  'wgpuRenderBundleEncoderSetBindGroup',
+  'wgpuRenderBundleEncoderSetVertexBuffer',
+  'wgpuRenderBundleEncoderSetIndexBuffer',
+  'wgpuRenderBundleEncoderDraw',
+  'wgpuRenderBundleEncoderDrawIndexed',
+  'wgpuRenderBundleEncoderDrawIndirect',
+  'wgpuRenderBundleEncoderDrawIndexedIndirect',
+  'wgpuRenderBundleEncoderFinish',
 ];
+
+/** The release tracker's part the bundle calls use (release.js; none: no holds kept). */
+const NO_HOLDS = { node: () => null, hold: () => {}, finished: () => {} };
 
 /** True unless the environment turns the fast imports off. */
 export function fastImportsEnabled(option) {
@@ -53,9 +72,13 @@ export function fastImportsEnabled(option) {
  * @param {object} Module - the glue's module (WebGPU.Internals.jsObjects and IndexFormat, read at the first call;
  *   HEAPU8, HEAPU32)
  * @param {() => void} refresh - brings the glue's memory views up to date
+ * @param {{ node: (obj: object) => object|null, hold: (holder: object, obj: object) => void,
+ *   finished: (encoder: object|null, bundle: object) => void }} [holds] - the release tracker's holds (release.js)
+ * @param {Record<string, Function>} [glue] - the glue's own functions, for the calls that hand back to it
+ *   (wgpuRenderBundleEncoderFinish: its label and the new handle)
  * @returns {{ imports: Record<string, Function>, forget: () => void }} forget: call when the object table changes
  */
-export function createFastImports(Module, refresh) {
+export function createFastImports(Module, refresh, holds = NO_HOLDS, glue = {}) {
   // the glue's object table, taken at the first call: the glue publishes its WebGPU object once the cart's instance is
   // handed to it, after these functions are given to the instantiation
   let objs = null, indexFormat = null;
@@ -71,6 +94,15 @@ export function createFastImports(Module, refresh) {
     return pass;
   };
   const obj = (p) => (p ? (objs || table())[p >>> 0] : undefined);
+  // the render bundle encoder of the last call, and its node in the release tracker (what it names is held)
+  let lastEnc = -1, enc = null, encNode = null;
+  const encOf = (p) => {
+    if (p !== lastEnc) { lastEnc = p; enc = (objs || table())[p]; encNode = holds.node(enc); }
+    return enc;
+  };
+  const held = (o) => { if (encNode && o) holds.hold(encNode, o); return o; };
+  // executeBundles' list, reused (the binding copies it)
+  const bundles = [];
   // dynamic offsets: one array per count, reused (the binding copies them)
   const offsets = [];
   const u32For = (end) => {
@@ -117,5 +149,62 @@ export function createFastImports(Module, refresh) {
       obj(queue).writeBuffer(obj(buffer), i53(offset), u8For(end).subarray(data, end), 0, size);
     },
   };
-  return { imports, forget: () => { lastPass = -1; pass = null; } };
+  const glueFinish = glue.wgpuRenderBundleEncoderFinish;
+  Object.assign(imports, {
+    wgpuRenderPassEncoderExecuteBundles: (p, count, listPtr) => {
+      const at = listPtr >>> 2;
+      const h = u32For(at + count);
+      const t = objs || table();
+      bundles.length = count;
+      for (let i = 0; i < count; i++) bundles[i] = h[at + i] ? t[h[at + i]] : undefined;
+      passOf(p >>> 0).executeBundles(bundles);
+    },
+    wgpuRenderBundleEncoderSetPipeline: (e, pipeline) => { encOf(e >>> 0).setPipeline(obj(pipeline)); },
+    wgpuRenderBundleEncoderSetBindGroup: (e, index, group, count, offsPtr) => {
+      const be = encOf(e >>> 0);
+      const g = held(obj(group));
+      if (count == 0) { be.setBindGroup(index, g); return; }
+      const at = offsPtr >>> 2;
+      const h = u32For(at + count);
+      const a = offsets[count] ??= new Array(count);
+      for (let i = 0; i < count; i++) a[i] = h[at + i];
+      be.setBindGroup(index, g, a);
+    },
+    wgpuRenderBundleEncoderSetVertexBuffer: (e, slot, buffer, offset, size) => {
+      let s = i53(size);
+      if (s == -1) s = undefined;
+      const be = encOf(e >>> 0);
+      be.setVertexBuffer(slot, held(obj(buffer)), i53(offset), s);
+    },
+    wgpuRenderBundleEncoderSetIndexBuffer: (e, buffer, format, offset, size) => {
+      let s = i53(size);
+      if (s == -1) s = undefined;
+      const be = encOf(e >>> 0);
+      be.setIndexBuffer(held(obj(buffer)), indexFormat[format], i53(offset), s);
+    },
+    wgpuRenderBundleEncoderDraw: (e, vertexCount, instanceCount, firstVertex, firstInstance) => {
+      encOf(e >>> 0).draw(vertexCount, instanceCount, firstVertex >>> 0, firstInstance >>> 0);
+    },
+    wgpuRenderBundleEncoderDrawIndexed: (e, indexCount, instanceCount, firstIndex, baseVertex, firstInstance) => {
+      encOf(e >>> 0).drawIndexed(indexCount, instanceCount, firstIndex >>> 0, baseVertex, firstInstance >>> 0);
+    },
+    wgpuRenderBundleEncoderDrawIndirect: (e, buffer, offset) => {
+      const be = encOf(e >>> 0);
+      be.drawIndirect(held(obj(buffer)), i53(offset));
+    },
+    wgpuRenderBundleEncoderDrawIndexedIndirect: (e, buffer, offset) => {
+      const be = encOf(e >>> 0);
+      be.drawIndexedIndirect(held(obj(buffer)), i53(offset));
+    },
+    // the glue's function (its label and the new handle; the table changes, so the encoder is forgotten), then
+    // the bundle holds its encoder
+    wgpuRenderBundleEncoderFinish: (e, desc) => {
+      refresh();
+      const encoder = obj(e);
+      const ptr = glueFinish(e, desc);
+      holds.finished(encoder, obj(ptr));
+      return ptr;
+    },
+  });
+  return { imports, forget: () => { lastPass = -1; pass = null; lastEnc = -1; enc = null; encNode = null; } };
 }

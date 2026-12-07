@@ -656,6 +656,27 @@ const wgpu = await page.evaluate(async () => {
   out.background = px(f, 2, 2);
   host.destroy();
 
+  // render bundles and getters through the fast imports (src/wgpu/fast-imports.js; test/wgpu-bundle-fast.test.js)
+  host = new CartHostWeb();
+  await host.load('/test/fixtures/wgpugetters.wasc');
+  for (let i = 0; i < 6; i++) { host.runFrame([]); await tick(); }
+  out.getters = { fast: host._wgpu.fastImports, frames: host.readDebugValue('get.frames').value, bad: host.readDebugValue('get.bad').value,
+    size: host.readDebugValue('get.size').value };
+  host.writeDebugValue('get.stale', 1);
+  try { host.runFrame([]); out.stale = 'no throw'; } catch (e) { out.stale = /wgpuBufferGetSize/.test(e.message) && /not live/.test(e.message); }
+  host.destroy();
+  host = new CartHostWeb();
+  await host.load('/test/fixtures/wgpurelease.wasc');
+  const quads = (f) => [[16, 16], [48, 16], [16, 48], [48, 48]].map(([x, y]) => px(f, x, y).slice(0, 3));
+  for (let i = 0; i < 19; i++) { host.runFrame([]); await tick(); }
+  host.runFrame([]);
+  out.release = { before: quads(await host.readGpuFrame()) };
+  for (let i = 0; i < 19; i++) { host.runFrame([]); await tick(); }
+  host.runFrame([]);
+  out.release.after = quads(await host.readGpuFrame());
+  out.release.errors = host.readDebugValue('rel.errors').value;
+  host.destroy();
+
   host = new CartHostWeb();
   await host.load('/test/fixtures/dualgpu.wasc');
   host.runFrame([]);
@@ -706,6 +727,10 @@ check('webgpu: adapter info, the mapped range and the callback message go throug
 check('webgpu: frame size', wgpu.size, [256, 192]);
 check('webgpu: triangle pixel', wgpu.triangle, [255, 128, 64, 255]);
 check('webgpu: background carries the compute result', wgpu.background, [42, 0, 255, 255]);
+check('webgpu: getters answer on objects a pass and a bundle used (fast imports)', wgpu.getters, { fast: true, frames: 6, bad: 0, size: 24 });
+check('webgpu: a getter on a released buffer names the call', wgpu.stale, true);
+check('webgpu: a bundle recorded through the fast imports keeps what it uses until released', wgpu.release,
+      { before: [[255, 0, 255], [0, 255, 0], [255, 255, 255], [255, 255, 0]], after: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [255, 255, 0]], errors: 0 });
 check('webgpu: dual cart picks WebGPU', wgpu.dualOnWgpu, { uses: 1, px: [0, 255, 0, 255] });
 check('webgpu: dual cart falls back to GL', wgpu.dualOnGl, { uses: 0, usesGL: true });
 check('webgpu: dual cart calling the unselected API throws', wgpu.badDual, true);

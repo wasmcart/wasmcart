@@ -469,10 +469,23 @@ export async function createWgpuSession({ moduleImports, gpu, adapter: givenAdap
     for (const name of Object.keys(glue)) fallbacks[name] = trampoline(glue, name, glue[name].length);
     native = wasmImports(fallbacks);
     for (const [name, fn] of Object.entries(native.imports)) env[name] = fn;
-  } else if (fastImportsEnabled(fastOption)) {
-    // the hottest pass-encoder calls and buffer writes straight from the glue's object table (fast-imports.js)
-    fast = createFastImports(Module, refresh);
-    for (const name of FAST_IMPORT_NAMES) if (name in env) env[name] = fast.imports[name];
+  }
+  if (fastImportsEnabled(fastOption)) {
+    // the hottest pass-encoder and bundle-encoder calls and buffer writes straight from the glue's object table
+    // (fast-imports.js); with native-dawn, those it does not serve itself (the bundle encoder's)
+    fast = createFastImports(Module, refresh, tracker, info.env);
+    for (const name of FAST_IMPORT_NAMES) if (name in env && !native?.imports[name]) env[name] = fast.imports[name];
+  }
+
+  // A glue function that reads a property of a missing object (a handle the cart released, or never had: the
+  // glue's table has no entry for it) throws a TypeError that names neither the call nor the cause; say both.
+  function named(name, e) {
+    if (!(e instanceof TypeError) || e.wcNamed) return e;
+    const hint = /of (undefined|null)/.test(e.message)
+      ? ': a WebGPU object it was passed is not live (the cart released it, or the handle was never made)' : '';
+    const n = new TypeError(`WebGPU ${name}: ${e.message}${hint}`, { cause: e });
+    n.wcNamed = true;
+    return n;
   }
 
   function wrapImport(name, fn) {
@@ -496,16 +509,16 @@ export async function createWgpuSession({ moduleImports, gpu, adapter: givenAdap
       return (queue, count, cbs) => { const o = enter(); try { return fn(queue, count, cbs); } finally { tracker.submit(count, cbs, Module.HEAPU32); inCall = o; } };
     }
     switch (fn.length) {
-      case 0: return () => { const o = enter(); try { return fn(); } finally { inCall = o; } };
-      case 1: return (a) => { const o = enter(); try { return fn(a); } finally { inCall = o; } };
-      case 2: return (a, b) => { const o = enter(); try { return fn(a, b); } finally { inCall = o; } };
-      case 3: return (a, b, c) => { const o = enter(); try { return fn(a, b, c); } finally { inCall = o; } };
-      case 4: return (a, b, c, d) => { const o = enter(); try { return fn(a, b, c, d); } finally { inCall = o; } };
-      case 5: return (a, b, c, d, e) => { const o = enter(); try { return fn(a, b, c, d, e); } finally { inCall = o; } };
-      case 6: return (a, b, c, d, e, f) => { const o = enter(); try { return fn(a, b, c, d, e, f); } finally { inCall = o; } };
-      case 7: return (a, b, c, d, e, f, g) => { const o = enter(); try { return fn(a, b, c, d, e, f, g); } finally { inCall = o; } };
-      case 8: return (a, b, c, d, e, f, g, h) => { const o = enter(); try { return fn(a, b, c, d, e, f, g, h); } finally { inCall = o; } };
-      default: return (...args) => { const o = enter(); try { return fn(...args); } finally { inCall = o; } };
+      case 0: return () => { const o = enter(); try { return fn(); } catch (e) { throw named(name, e); } finally { inCall = o; } };
+      case 1: return (a) => { const o = enter(); try { return fn(a); } catch (e) { throw named(name, e); } finally { inCall = o; } };
+      case 2: return (a, b) => { const o = enter(); try { return fn(a, b); } catch (e) { throw named(name, e); } finally { inCall = o; } };
+      case 3: return (a, b, c) => { const o = enter(); try { return fn(a, b, c); } catch (e) { throw named(name, e); } finally { inCall = o; } };
+      case 4: return (a, b, c, d) => { const o = enter(); try { return fn(a, b, c, d); } catch (e) { throw named(name, e); } finally { inCall = o; } };
+      case 5: return (a, b, c, d, e) => { const o = enter(); try { return fn(a, b, c, d, e); } catch (e) { throw named(name, e); } finally { inCall = o; } };
+      case 6: return (a, b, c, d, e, f) => { const o = enter(); try { return fn(a, b, c, d, e, f); } catch (e) { throw named(name, e); } finally { inCall = o; } };
+      case 7: return (a, b, c, d, e, f, g) => { const o = enter(); try { return fn(a, b, c, d, e, f, g); } catch (e) { throw named(name, e); } finally { inCall = o; } };
+      case 8: return (a, b, c, d, e, f, g, h) => { const o = enter(); try { return fn(a, b, c, d, e, f, g, h); } catch (e) { throw named(name, e); } finally { inCall = o; } };
+      default: return (...args) => { const o = enter(); try { return fn(...args); } catch (e) { throw named(name, e); } finally { inCall = o; } };
     }
   }
 

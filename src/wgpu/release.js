@@ -42,7 +42,8 @@ export function createReleaseTracker(globals, lookup, setRecorder) {
     const nop = () => {};
     const run = (...a) => a[a.length - 1]();
     return { made: nop, released: nop, frameEnd: nop, finish: nop, submit: nop,
-      view: run, bindGroup: run, bundle: run, surfaceTexture: run, stats: () => null, dispose: nop };
+      view: run, bindGroup: run, bundle: run, surfaceTexture: run, stats: () => null, dispose: nop,
+      node: () => null, hold: nop, finished: nop };
   }
   // Each object's kind by its constructor (one Map lookup per object made);
   // a subclass is matched with instanceof once and remembered.
@@ -189,6 +190,14 @@ export function createReleaseTracker(globals, lookup, setRecorder) {
         for (const x of u) hold(enc, x);
         for (const b of m) hold(b, enc);
       });
+    },
+    // The same holds for the fast imports' bundle encoder calls (fast-imports.js), made directly: the encoder's
+    // node (null: untracked), then each buffer or bind group a call names, and at Finish the bundle holds its encoder.
+    node: obj => (obj && nodes.get(obj)) || null,
+    hold(holder, obj) { const n = nodes.get(obj); if (n) hold(holder, n); },
+    finished(encoder, bundle) {
+      const e = encoder && nodes.get(encoder), b = bundle && nodes.get(bundle);
+      if (e && b) hold(b, e);
     },
     // wgpuSurfaceGetCurrentTexture: the texture it hands out is the canvas's
     surfaceTexture(call) {
