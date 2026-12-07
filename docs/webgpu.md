@@ -405,8 +405,14 @@ configuration: the cart never sees it.
 
 Every WebGPU call a cart makes crosses from wasm into the host's JavaScript
 glue and then into the implementation, so the number of calls per frame
-matters more than in native code. What helped in practice (cartwheel's engine,
-on these hosts):
+matters more than in native code. The hosts serve the calls a frame makes most
+(a render pass's `SetPipeline`, `SetBindGroup`, `SetVertexBuffer`,
+`SetIndexBuffer`, its draws, and `wgpuQueueWriteBuffer`) straight from the
+glue's object table, without the general path's per-call wrapper
+(`src/wgpu/fast-imports.js`; a Node host with native-dawn serves them in C);
+`WASMCART_WGPU_FAST_IMPORTS=0` (Node) or `createWgpuSession`'s `fastImports: false` keeps
+them on the general path. What helped in practice (cartwheel's engine, on these
+hosts):
 
 - **Keep bind groups across frames.** Make one per set of resources, not one
   per draw per frame, and use dynamic offsets into one uniform buffer for

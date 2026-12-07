@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.43.0
+
+**The hottest WebGPU calls skip the general import path.** A frame's pass encoding is most of a WebGPU cart's calls
+(Slop New York: about 1,400 `setBindGroup`, 740 `drawIndexed`, 480 `setPipeline`, 400 `setVertexBuffer` and 250
+`setIndexBuffer` a frame). Each passed the host's per-call wrapper (the memory views refreshed, the call named for an
+allocation error, a try/finally) and then the glue's function (every handle looked up, the 64-bit arguments checked).
+`src/wgpu/fast-imports.js` now serves `wgpuRenderPassEncoderSetPipeline`, `SetBindGroup`, `SetVertexBuffer`,
+`SetIndexBuffer`, `Draw`, `DrawIndexed`, `DrawIndirect`, `DrawIndexedIndirect` and `wgpuQueueWriteBuffer` straight from
+the glue's object table: no wrapper (none of them allocates in cart memory; the two that read it check their memory
+view against the end of what they read), the pass encoder looked up once while it stays the same (forgotten whenever
+the object table changes), the same objects and arguments to the same WebGPU methods. In the browser host and in Node
+without native-dawn (which serves these calls in C). `WASMCART_WGPU_FAST_IMPORTS=0` or `createWgpuSession`'s
+`fastImports: false` keeps the general path; the session's `fastImports` says which it took. Slop New York's frames
+in Node on webgpu-node are byte for byte the same either way (test/wgpu-fast-imports.test.js checks the arguments).
+
 ## 0.42.3
 
 **A large threaded cart starts in the browser.** A 1 GB threaded .wasc failed to start in CartHostWeb with

@@ -21,6 +21,7 @@
 import gluePromise from './glue-loader.js';
 import { createCartAllocator } from '../cartMemory.js';
 import { createReleaseTracker } from './release.js';
+import { createFastImports, fastImportsEnabled, FAST_IMPORT_NAMES } from './fast-imports.js';
 
 /**
  * The adapter request every host makes for a WebGPU cart: core WebGPU, where
@@ -217,6 +218,9 @@ const HOST_USAGE = 0x01 /* COPY_SRC */ | 0x04 /* TEXTURE_BINDING */;
  *   natively keeps its own handle -> object table (wasmcart-native)
  * @param {(handle:number, object:object)=>void} [o.onRelease] - the cart
  *   released its last reference to that handle
+ * @param {boolean} [o.fastImports] - false keeps the hottest pass-encoder
+ *   calls on the glue's general path (fast-imports.js; default on, as is
+ *   WASMCART_WGPU_FAST_IMPORTS unless it is 0)
  */
 // A call into t[name], for native-dawn's fallbacks (createWgpuSession). It is
 // declared out here so its closure holds only t and name: a function declared
@@ -236,7 +240,7 @@ function trampoline(t, name, arity) {
   }
 }
 
-export async function createWgpuSession({ moduleImports, gpu, adapter: givenAdapter, createCanvas = createTextureCanvas, width, height, adapterOptions, globals = globalThis, log = () => {}, onLost = () => {}, onObject = null, onRelease = null, wasmImports = null }) {
+export async function createWgpuSession({ moduleImports, gpu, adapter: givenAdapter, createCanvas = createTextureCanvas, width, height, adapterOptions, globals = globalThis, log = () => {}, onLost = () => {}, onObject = null, onRelease = null, wasmImports = null, fastImports: fastOption }) {
   const { factory, manifest } = await gluePromise();
   // The WebGPU classes the glue names as globals (GPUValidationError, ...):
   // window's in a browser, the implementation's own (webgpu-node `globals`)
@@ -434,8 +438,10 @@ export async function createWgpuSession({ moduleImports, gpu, adapter: givenAdap
   // holds uses them (release.js; the glue's hooks: scripts/wgpu/glue-release.mjs).
   const tracker = createReleaseTracker(globals, ptr => Module.WebGPU.Internals.jsObjects[ptr >>> 0],
     fn => { Module.WebGPU.wcRecord = fn; });
-  Module.wcGpuMade = (obj, ptr) => { tracker.made(obj); native?.register(ptr >>> 0, obj); onObject?.(ptr >>> 0, obj); };
-  Module.wcGpuRelease = (obj, ptr) => { onRelease?.(ptr >>> 0, obj); native?.forget(ptr >>> 0); tracker.released(obj); };
+  // (the fast imports' remembered pass encoder is forgotten whenever the table changes)
+  let fast = null;
+  Module.wcGpuMade = (obj, ptr) => { fast?.forget(); tracker.made(obj); native?.register(ptr >>> 0, obj); onObject?.(ptr >>> 0, obj); };
+  Module.wcGpuRelease = (obj, ptr) => { fast?.forget(); onRelease?.(ptr >>> 0, obj); native?.forget(ptr >>> 0); tracker.released(obj); };
 
   // The cart's imports: each glue function behind a wrapper of its own arity
   // (a rest-args wrapper allocated an array per call), refreshing the memory
@@ -463,6 +469,10 @@ export async function createWgpuSession({ moduleImports, gpu, adapter: givenAdap
     for (const name of Object.keys(glue)) fallbacks[name] = trampoline(glue, name, glue[name].length);
     native = wasmImports(fallbacks);
     for (const [name, fn] of Object.entries(native.imports)) env[name] = fn;
+  } else if (fastImportsEnabled(fastOption)) {
+    // the hottest pass-encoder calls and buffer writes straight from the glue's object table (fast-imports.js)
+    fast = createFastImports(Module, refresh);
+    for (const name of FAST_IMPORT_NAMES) if (name in env) env[name] = fast.imports[name];
   }
 
   function wrapImport(name, fn) {
@@ -530,6 +540,8 @@ export async function createWgpuSession({ moduleImports, gpu, adapter: givenAdap
 
   return {
     env,
+    /** True when the hottest calls are served by fast-imports.js. */
+    get fastImports() { return !!fast; },
     /** Which GPU the cart runs on (describeAdapter). */
     adapterInfo: describeAdapter(adapter, adapterOpts),
     /** The device the cart renders with: present windows on THIS one. */
