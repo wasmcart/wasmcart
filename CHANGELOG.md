@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.44.0
+
+**A render bundle encoder's calls skip the general import path too.** A renderer that records its draws into
+`GPURenderBundle`s makes the bundle encoder's calls in place of the pass's, and those went through the per-call wrapper,
+the glue's function and the release tracker's lookup recorder (which notes every object a bundle encoder call names, so a
+released buffer or bind group a bundle recorded stays alive). `src/wgpu/fast-imports.js` now serves
+`wgpuRenderBundleEncoderSetPipeline`, `SetBindGroup`, `SetVertexBuffer`, `SetIndexBuffer`, `Draw`, `DrawIndexed`,
+`DrawIndirect`, `DrawIndexedIndirect` and `Finish`, and a pass's `wgpuRenderPassEncoderExecuteBundles` (its list
+read into a reused array), with the tracker's holds made directly (`src/wgpu/release.js` node / hold / finished). In
+Node with native-dawn, which serves the pass's calls in C, the bundle encoder's are served here. The same calls, objects
+and arguments as the glue's: test/wgpu-bundle-fast.test.js compares the frames of two bundle fixtures on the general
+path, the fast imports and native-dawn byte for byte, checks each call's arguments, and checks that a bundle recorded
+through the fast imports keeps what it uses alive until it is released (its control, the holds left out, draws black and
+raises validation errors); the browser suite runs the same fixtures in Chromium. Slop New York with three.c's render
+bundles (a local experiment) on the Steam Machine's RX 7600, interleaved: main thread 5.16 / 5.23 / 5.19 ms to 5.02 /
+5.08 / 5.14.
+
+**A WebGPU call that reads a missing object says which call and why.** A glue function given a handle that is not in
+its object table (the cart released the object, or never had it) threw a bare `Cannot read properties of undefined
+(reading 'size')`; the host now names the call and the likely cause (`WebGPU wgpuBufferGetSize: ... a WebGPU object it
+was passed is not live (the cart released it, or the handle was never made)`). A getter on a live object was never
+affected: test/fixtures/wgpugetters.c asks a buffer's size, usage and map state, a texture's size and format and a
+query set's count of objects a pass and a bundle used, on every Node path and in the browser.
+
 ## 0.43.0
 
 **The hottest WebGPU calls skip the general import path.** A frame's pass encoding is most of a WebGPU cart's calls
