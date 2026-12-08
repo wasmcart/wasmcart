@@ -168,6 +168,14 @@ under Node, webgl-node answers `getExtension` from the native context's own
 extensions. Before wasmcart 0.45.0 it listed BPTC, S3TC and RGTC whatever the
 GPU had. ETC2 is core in GLES 3.0 and needs no extension on the native hosts;
 in a browser it is `WEBGL_compressed_texture_etc`.
+
+Six names are always listed by the JS host, whatever the context reports: `GL_OES_packed_depth_stencil` and
+`GL_OES_texture_npot` (core in WebGL2), and `GL_EXT_texture_filter_anisotropic`, `GL_OES_texture_float_linear`,
+`GL_EXT_color_buffer_float` and `GL_EXT_float_blend`. The host enables the last four where the context has them, but
+webgl-node (the JS host under Node, and the native GL hosts built on it) does not report `EXT_float_blend` though its
+contexts blend float targets, and engines find float blending by that name in the extension string: listing these only
+where the context reports them would turn float blending off under Node. A cart that must be sure of one of them checks
+by trying it (a float target blended, a draw read back), as for any feature a host may not report.
 On Core 3.3 contexts,
 the host also injects GLES-equivalent extension names (`GL_OES_*`, `GL_EXT_*`)
 so GLES-targeting code (like gl4es) can detect features.
