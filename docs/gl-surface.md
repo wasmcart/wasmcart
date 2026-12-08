@@ -59,6 +59,24 @@ The host translates legacy/unsized formats to ES 3.0 equivalents:
 Carts SHOULD use sized internal formats (`GL_RGBA8`, `GL_R8`, etc.) directly.
 The host fixup exists for compatibility with legacy GL code.
 
+## Compressed Textures
+
+`glCompressedTexImage2D` and `glCompressedTexImage3D` upload block-compressed
+levels: `imageSize` bytes read from cart memory at `data`. For a
+`GL_TEXTURE_2D_ARRAY` (or `GL_TEXTURE_3D`) level the bytes are every
+layer's blocks one after another, and each mip level is its own call:
+
+```c
+// a BC7 layer array, level by level (EXT_texture_compression_bptc)
+for (int level = 0; level < levels; level++)
+    glCompressedTexImage3D(GL_TEXTURE_2D_ARRAY, level, 0x8E8C /* GL_COMPRESSED_RGBA_BPTC_UNORM_EXT */,
+                           w >> level, h >> level, layers, 0, size[level], data[level]);
+```
+
+A format is usable when its extension is listed (below). A null `data`
+allocates the level without contents. A format the GPU does not take sets
+`GL_INVALID_ENUM` through `glGetError`, as on any GLES 3.0 driver.
+
 ## Porting GL 1.x Games
 
 Games written for OpenGL 1.x (fixed-function pipeline) need a renderer rewrite
@@ -125,7 +143,19 @@ behavior — bind your own VAO.
 
 ## Extension Passthrough
 
-`GL_EXTENSIONS` returns real driver extensions. On Core 3.3 contexts,
+`glGetString(GL_EXTENSIONS)` returns real driver extensions, and
+`glGetStringi(GL_EXTENSIONS, i)` names them one at a time for `i` from 0 to
+`GL_NUM_EXTENSIONS - 1` (`glGetIntegerv`), the GLES 3.0 way to check for one:
+
+```c
+GLint n = 0;
+glGetIntegerv(GL_NUM_EXTENSIONS, &n);
+for (GLint i = 0; i < n; i++)
+    if (!strcmp((const char*)glGetStringi(GL_EXTENSIONS, i), "GL_EXT_texture_compression_bptc")) bptc = 1;
+```
+
+Both strings live in the cart's heap (SPEC.md, "Cart memory the host writes").
+On Core 3.3 contexts,
 the host also injects GLES-equivalent extension names (`GL_OES_*`, `GL_EXT_*`)
 so GLES-targeting code (like gl4es) can detect features.
 

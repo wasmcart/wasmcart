@@ -1062,6 +1062,8 @@ typedef signed long int GLintptr;
 #define GL_VENDOR                         0x1F00
 #define GL_RENDERER                       0x1F01
 #define GL_VERSION                        0x1F02
+#define GL_EXTENSIONS                     0x1F03  // glGetStringi(GL_EXTENSIONS, i)
+#define GL_NUM_EXTENSIONS                 0x821D  // glGetIntegerv: how many i there are
 
 // Errors
 #define GL_NO_ERROR                       0
@@ -1084,6 +1086,9 @@ _GL_IMPORT(glHint)        extern void glHint(GLenum target, GLenum mode);
 _GL_IMPORT(glPixelStorei) extern void glPixelStorei(GLenum pname, GLint param);
 _GL_IMPORT(glGetIntegerv) extern void glGetIntegerv(GLenum pname, GLint* data);
 _GL_IMPORT(glGetString)   extern const unsigned char* glGetString(GLenum name);
+// One extension name per index, 0 to GL_NUM_EXTENSIONS - 1 (GLES 3.0). The
+// string lives in the cart heap like glGetString's (see the note at the top).
+_GL_IMPORT(glGetStringi)  extern const unsigned char* glGetStringi(GLenum name, GLuint index);
 
 // Viewport / Clear
 _GL_IMPORT(glViewport)     extern void glViewport(GLint x, GLint y, GLsizei w, GLsizei h);
@@ -1144,6 +1149,10 @@ _GL_IMPORT(glCompressedTexImage2D) extern void glCompressedTexImage2D(GLenum tar
 _GL_IMPORT(glTexImage3D)     extern void glTexImage3D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, const void* pixels);
 _GL_IMPORT(glTexSubImage3D)  extern void glTexSubImage3D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLenum type, const void* pixels);
 _GL_IMPORT(glTexStorage3D)   extern void glTexStorage3D(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height, GLsizei depth);
+// A compressed 2D array (or 3D) level: imageSize bytes, every layer's blocks
+// one after another. The format must be one the host lists in GL_EXTENSIONS
+// (GL_EXT_texture_compression_bptc, _s3tc, _rgtc, ...).
+_GL_IMPORT(glCompressedTexImage3D) extern void glCompressedTexImage3D(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLsizei imageSize, const void* data);
 
 // Shaders
 _GL_IMPORT(glCreateShader)      extern GLuint glCreateShader(GLenum type);

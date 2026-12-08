@@ -569,6 +569,46 @@ check('direct present: picture (red top, green left, white corner)', direct.matc
 check('direct present: same picture as the redirect path', direct.match.sample, direct.optOut.sample);
 check('direct present: same picture as a scaled redirect', direct.match.sample, direct.mismatch.sample);
 
+// ─── glCompressedTexImage3D and glGetStringi (test/gl-compressed-array.test.js) ─
+// bc7array uploads a 2-layer BC7 array a mip level at a time and draws three
+// columns: layer 0 red, layer 1 green, layer 1 level 1 blue. The control run
+// skips the uploads and must not show that picture.
+const bc7 = await page.evaluate(async () => {
+  const { CartHostWeb } = await import('/web.js');
+  const run = async (skip) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128; canvas.height = 32;
+    const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
+    const host = new CartHostWeb();
+    await host.load('/test/fixtures/bc7array.wasc', { glBackend: gl, directPresent: false });
+    const ex = host.instance.exports;
+    if (!gl.getExtension('EXT_texture_compression_bptc')) { host.destroy(); return { noBptc: true }; }
+    ex.t_skip_upload(skip);
+    const count = ex.t_ext_count();
+    const names = ex.t_ext_names(0x1F03, count);
+    host.runFrame([]);
+    const px = (x) => {
+      const out = new Uint8Array(4);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+      gl.readPixels(x, 16, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+      return Array.from(out.slice(0, 3)).map((v) => (v > 128 ? 1 : 0)).join('');
+    };
+    const res = { allNamed: count > 0 && names === count, error: ex.t_upload_error(), columns: [px(16), px(48), px(80), px(112)] };
+    host.destroy();
+    return res;
+  };
+  return { real: await run(0), control: await run(1) };
+});
+if (bc7.real.noBptc) {
+  console.log('SKIP  bc7array: this browser GPU has no EXT_texture_compression_bptc');
+} else {
+  check('glGetStringi: every GL_EXTENSIONS index names an extension', bc7.real.allNamed, true);
+  check('glCompressedTexImage3D: a BC7 2D array, a mip level at a time, samples red/green/blue',
+        { error: bc7.real.error, columns: bc7.real.columns }, { error: 0, columns: ['100', '010', '001', '111'] });
+  check('glCompressedTexImage3D control: with the uploads skipped the picture is not there',
+        JSON.stringify(bc7.control.columns.slice(0, 3)) === JSON.stringify(['100', '010', '001']), false);
+}
+
 // ─── Runtime code generation (SPEC.md) in a real browser ─────────────────
 // fixtures/jitcart.c links a generated module, calls it, unlinks, re-links.
 // Small modules compile synchronously; syncLimit 0 forces the main-thread

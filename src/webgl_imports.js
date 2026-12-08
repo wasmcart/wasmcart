@@ -1709,8 +1709,13 @@ export function createWebGLImports({ getMemory, ctx, allocator, getExports, nati
       internalformat = _fixInternalFormat(internalformat, 0x1908, 0x1401);
       ctx.texStorage3D(target, levels, internalformat, width, height, depth);
     },
+    // A compressed 2D array or 3D level (a BC7 terrain layer array, uploaded
+    // a mip level at a time): imageSize bytes of every layer's blocks read
+    // from cart memory as glCompressedTexImage2D reads them; a null pointer
+    // allocates the level with zeroed blocks, as GLES leaves it undefined.
     glCompressedTexImage3D: (target, level, internalformat, width, height, depth, border, imageSize, dataPtr) => {
-      ctx.compressedTexImage3D(target, level, internalformat, width, height, depth, border, u8().subarray(dataPtr, dataPtr + imageSize));
+      const data = dataPtr ? u8().subarray(dataPtr, dataPtr + imageSize) : new Uint8Array(imageSize);
+      ctx.compressedTexImage3D(target, level, internalformat, width, height, depth, border, data);
     },
     glCompressedTexSubImage3D: (target, level, xoff, yoff, zoff, width, height, depth, format, imageSize, dataPtr) => {
       ctx.compressedTexSubImage3D(target, level, xoff, yoff, zoff, width, height, depth, format, u8().subarray(dataPtr, dataPtr + imageSize));

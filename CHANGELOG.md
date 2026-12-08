@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.45.0
+
+**wasmcart.h declares glCompressedTexImage3D and glGetStringi.** Every host already served both `gl` imports (the JS
+host in `src/webgl_imports.js`, and wasmcart-native, so the libretro core and the Android player too), but the header
+did not declare them, so a cart that uploads a compressed 2D array texture (a BC7 layer array, a mip level at a time)
+and finds its format with `glGetStringi(GL_EXTENSIONS, i)` did not compile against it ("call to undeclared
+function"). The header now declares both with their GLES 3.0 signatures, and `GL_EXTENSIONS` and `GL_NUM_EXTENSIONS`
+with them. docs/gl-surface.md describes compressed uploads and the extension check.
+
+**Compressed texture uploads work under Node.** webgl-node 1.6 passed compressed uploads to native-gles with an extra
+byte-length argument, which the addon read as the data and refused ("Invalid argument"): `glCompressedTexImage3D`
+threw in the cart's frame and `glCompressedTexImage2D`'s upload was dropped. wasmcart now depends on webgl-node
+^1.7.1, which passes the data alone. `glCompressedTexImage3D` with a null `data` allocates the level with zeroed
+blocks, as `glCompressedTexImage2D` already did, instead of reading from address 0.
+
+test/gl-compressed-array.test.js checks the header (and that every `gl` import it declares is served by the JS host),
+the upload's arguments and bytes, and `glGetStringi` against a recording context; with a GL context it runs
+test/fixtures/bc7array.c, which uploads an 8x8, 2-layer BC7 array level by level, samples layer 0, layer 1 and
+level 1, and enumerates the extensions itself. Each check has a control that must fail it: with the uploads skipped
+(and in bc7array_control.wasc, which also enumerates `GL_VENDOR`) none of the colours are drawn, a header import the
+host lacks is reported, and `glGetStringi(GL_VENDOR, i)` names nothing. The browser suite runs the fixture in Chromium.
+
 ## 0.44.0
 
 **A render bundle encoder's calls skip the general import path too.** A renderer that records its draws into
