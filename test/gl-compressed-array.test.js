@@ -68,11 +68,15 @@ test('control: a header import the host lacks is reported', () => {
 
 // --- the JS host, against a recording context ---
 
-function recordingHost(extensions = []) {
+// A context that has exactly `extensions`: getSupportedExtensions lists them
+// and getExtension returns an object for each (null for the rest), as WebGL
+// does. `enabled` records every getExtension that returned one.
+function recordingHost(extensions = [], enabled = []) {
   const memory = new WebAssembly.Memory({ initial: 1 });
   const calls = [];
   const ctx = {
-    getExtension: () => null, getSupportedExtensions: () => extensions, getParameter: () => 0,
+    getExtension: (name) => (extensions.includes(name) ? (enabled.push(name), {}) : null),
+    getSupportedExtensions: () => extensions, getParameter: () => 0,
     compressedTexImage3D: (...args) => calls.push(args),
   };
   let top = 32768;
@@ -151,6 +155,52 @@ test('control: glGetStringi with a name other than GL_EXTENSIONS returns no name
   const names = stringiNames(memory, gl, GL_VENDOR);
   assert.ok(names.length > 0);
   assert.equal(names.every((n) => n.length > 0), false);
+});
+
+// GL_EXTENSIONS lists a compressed format only when the context has it: a cart
+// that finds GL_EXT_texture_compression_bptc there uploads BC7, and on a GPU
+// without it the upload fails. Both strings (glGetString's list and
+// glGetStringi's names) come from the same list.
+const COMPRESSED_GL_NAMES = ['GL_EXT_texture_compression_bptc', 'GL_EXT_texture_compression_s3tc',
+  'GL_EXT_texture_compression_dxt1', 'GL_EXT_texture_compression_rgtc', 'GL_EXT_texture_compression_s3tc_srgb',
+  'GL_KHR_texture_compression_astc_ldr', 'WEBGL_compressed_texture_s3tc', 'EXT_texture_compression_bptc'];
+
+function listedBoth(memory, gl) {
+  const p = gl.glGetString(GL_EXTENSIONS);
+  return { string: p ? cStringAt(memory, p).split(' ') : [], stringi: stringiNames(memory, gl, GL_EXTENSIONS) };
+}
+
+test('GL_EXTENSIONS lists no compressed format a context without them lacks', () => {
+  const { memory, gl } = recordingHost(['EXT_color_buffer_float']);
+  const { string, stringi } = listedBoth(memory, gl);
+  assert.deepEqual(string, stringi, 'glGetString and glGetStringi list the same names');
+  assert.ok(string.includes('GL_EXT_color_buffer_float'), 'what the context has is still listed');
+  assert.deepEqual(COMPRESSED_GL_NAMES.filter((n) => string.includes(n)), [], JSON.stringify(string));
+});
+
+test('control: a context with BC7, S3TC and RGTC lists them under their GL names, enabled', () => {
+  const enabled = [];
+  const { memory, gl } = recordingHost(['EXT_texture_compression_bptc', 'WEBGL_compressed_texture_s3tc',
+    'EXT_texture_compression_rgtc'], enabled);
+  const { string, stringi } = listedBoth(memory, gl);
+  assert.deepEqual(string, stringi);
+  for (const n of ['GL_EXT_texture_compression_bptc', 'GL_EXT_texture_compression_s3tc',
+    'GL_EXT_texture_compression_dxt1', 'GL_EXT_texture_compression_rgtc', 'WEBGL_compressed_texture_s3tc']) {
+    assert.ok(string.includes(n), `${n} listed: ${JSON.stringify(string)}`);
+  }
+  assert.ok(!string.includes('GL_KHR_texture_compression_astc_ldr'), 'ASTC, which it lacks, is not');
+  assert.deepEqual(enabled.sort(), ['EXT_texture_compression_bptc', 'EXT_texture_compression_rgtc',
+    'WEBGL_compressed_texture_s3tc'], 'each listed one was enabled with getExtension');
+});
+
+test('a compressed extension the context lists but will not enable is not listed', () => {
+  // getSupportedExtensions names it, getExtension refuses it: only what
+  // getExtension returned counts
+  const memory = new WebAssembly.Memory({ initial: 1 });
+  const ctx = { getExtension: () => null, getSupportedExtensions: () => ['EXT_texture_compression_bptc'], getParameter: () => 0 };
+  const gl = createWebGLImports({ getMemory: () => memory, ctx, allocator: { alloc: (n) => 32768 } });
+  const { string } = listedBoth(memory, gl);
+  assert.ok(!string.includes('GL_EXT_texture_compression_bptc') && !string.includes('EXT_texture_compression_bptc'), JSON.stringify(string));
 });
 
 // --- a real cart on a real GL context ---

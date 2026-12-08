@@ -15,6 +15,31 @@ threw in the cart's frame and `glCompressedTexImage2D`'s upload was dropped. was
 ^1.7.1, which passes the data alone. `glCompressedTexImage3D` with a null `data` allocates the level with zeroed
 blocks, as `glCompressedTexImage2D` already did, instead of reading from address 0.
 
+**The host's WebGPU device carries the compressed texture features the adapter has.** Every host (the browser and
+Node hosts, and wasmcart-native, the libretro core and romdev once they take this release, since they run its
+`src/wgpu/host.js`) requests the device
+`emscripten_webgpu_get_device()` gives a cart with each of `texture-compression-bc`, `texture-compression-bc-sliced-3d`
+(only with `-bc`), `texture-compression-etc2` and `texture-compression-astc` that the adapter reports, beyond the
+floor; an adapter without them still gets its device, without them. A cart checks each with `wgpuDeviceHasFeature`
+before using BC, ETC2 or ASTC textures, and a cart that asks for one through `wgpuAdapterRequestDevice` gets the host's
+device back instead of a second one. No import or ABI change. SPEC.md ("The host owns the GPU") and docs/webgpu.md
+("Limits and features") say so. test/wgpu-host-features.test.js checks the request on fake adapters with and without
+the features (the control: an adapter without BC gives a device without it, and creation succeeds) and runs
+test/fixtures/wgpubc7.c, which uploads one BC7 block on the host device, samples it, and asks for a BC device: the
+colour is drawn and no second adapter is made; on an adapter that hides BC (the control) the cart sees no BC, draws
+black, and its request makes a second device. With 0.44.0's host the first check fails (`bc.host` 0). The browser
+suite runs wgpubc7 in Chromium.
+
+**GL_EXTENSIONS lists only the compressed formats the GL context has.** The JS host listed
+`GL_EXT_texture_compression_bptc`, `_s3tc`, `_dxt1` and `_rgtc` (and `WEBGL_compressed_texture_s3tc`) whatever the GPU
+had, so a cart could pick a format the context then refused. `glGetString(GL_EXTENSIONS)` and
+`glGetStringi(GL_EXTENSIONS, i)` now list each compressed format only when `getExtension` returns it (enabling it):
+`EXT_texture_compression_bptc`, `WEBGL_compressed_texture_s3tc` (and `_srgb`), `EXT_texture_compression_rgtc`,
+`WEBGL_compressed_texture_astc`, `_etc`, `_etc1` and `_pvrtc`, under their WebGL names and the GLES names carts check
+(docs/gl-surface.md). Under Node, webgl-node answers from the native context's own extensions. A context without BPTC
+no longer lists it (test/gl-compressed-array.test.js; with 0.44.0's host that test fails), and the browser suite checks
+the list against Chromium's `getExtension`.
+
 test/gl-compressed-array.test.js checks the header (and that every `gl` import it declares is served by the JS host),
 the upload's arguments and bytes, and `glGetStringi` against a recording context; with a GL context it runs
 test/fixtures/bc7array.c, which uploads an 8x8, 2-layer BC7 array level by level, samples layer 0, layer 1 and

@@ -322,9 +322,9 @@ What a cart can see today:
 
 ## Limits and features
 
-The host's device is made with **no required features and default limits**,
-from a **core** adapter where the GPU has one, else a **compatibility-mode**
-adapter (`featureLevel: "compatibility"`). Read which with
+The host's device is made with **default limits**, from a **core** adapter
+where the GPU has one, else a **compatibility-mode** adapter (`featureLevel:
+"compatibility"`). Read which with
 `wgpuDeviceHasFeature(device, WGPUFeatureName_CoreFeaturesAndLimits)`. Unless
 that says core, a cart can assume only the compatibility-mode defaults, among
 them: `maxTextureDimension2D` 4096, `maxColorAttachments` 4,
@@ -333,6 +333,23 @@ dimension per texture, no cube-array views, the same blend state on every
 colour attachment, and no `sample_mask`. Read the device's actual limits with
 `wgpuDeviceGetLimits`. A core device's defaults are higher (8192, 8).
 
+The device also has **each compressed texture feature the adapter has**:
+`texture-compression-bc`, `texture-compression-bc-sliced-3d`,
+`texture-compression-etc2` and `texture-compression-astc` (wasmcart 0.45.0;
+before it, none). A GPU without them still gets its device, without them, so
+check each with `wgpuDeviceHasFeature` on that device before using its
+formats (test/fixtures/wgpubc7.c, which then uploads a BC7 block):
+
+<!-- snippet: test/fixtures/wgpubc7.c -->
+```c
+    bc_host = wgpuDeviceHasFeature(device, WGPUFeatureName_TextureCompressionBC) ? 1 : 0;
+    if (bc_host) build_bc7();
+```
+
+Desktop GPUs usually have BC; mobile GPUs ETC2 and ASTC: a cart that ships
+one format picks another, or uncompressed textures, where the device lacks
+it. Every other optional feature is off unless you request it.
+
 An embedder forces a level with `adapterOptions: { featureLevel }`, and a Node
 host takes `WASMCART_WGPU_FEATURE_LEVEL=core|compatibility`; a forced level
 with no such adapter is refused rather than replaced.
@@ -340,7 +357,9 @@ with no such adapter is refused rather than replaced.
 To use more, ask for it (as under "A device the cart requests itself"):
 request the `core-features-and-limits` feature for core WebGPU, or specific
 limits or optional features (timestamp queries, `float32-filterable`, ...),
-and handle the failure where the hardware lacks them.
+and handle the failure where the hardware lacks them. A request for only what
+the host's device already has (a compressed texture feature it has, for
+example) returns the host's device.
 
 ## Carts with both APIs
 

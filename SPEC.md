@@ -477,11 +477,18 @@ which also exports the functions the glue calls back into, listed in
 ### The host owns the GPU
 
 - **Device.** The host creates the adapter and device. `emscripten_webgpu_get_device()`
-  returns that device synchronously, from `wc_init` on. It is made with no
-  required features and the default limits of its adapter's feature level:
-  core where the adapter has it, else compatibility mode, the tier's floor
-  (below). A cart must not depend on the higher level unless it checks for
-  it. The device has no uncaptured-error
+  returns that device synchronously, from `wc_init` on. It is made with the
+  default limits of its adapter's feature level (core where the adapter has
+  it, else compatibility mode, the tier's floor: below) and, beyond the
+  floor, each of these optional features **that the adapter has**:
+  `texture-compression-bc`, `texture-compression-bc-sliced-3d`,
+  `texture-compression-etc2` and `texture-compression-astc`. A host
+  requests only the ones its adapter reports, and makes the device without
+  them where it has none. A cart must not depend on the higher level or on
+  any of these features unless it checks for it: it checks each feature with
+  `wgpuDeviceHasFeature` on that device (e.g.
+  `WGPUFeatureName_TextureCompressionBC` before creating a
+  `WGPUTextureFormat_BC7RGBAUnorm` texture). The device has no uncaptured-error
   or device-lost callback the cart can see: see
   [docs/webgpu.md](docs/webgpu.md), "Errors and device loss", for what each
   host does today. A host whose device is lost while the cart runs stops
@@ -491,8 +498,10 @@ which also exports the functions the glue calls back into, listed in
   `wgpuInstanceRequestAdapter` / `wgpuAdapterRequestDevice` and its required
   features and limits, and gets a device made for exactly that request, or a
   failure if the hardware cannot meet it, as in a browser. A request the
-  host's device already satisfies returns that device. Optional features,
-  timestamp queries among them, are off unless requested.
+  host's device already satisfies returns that device (a request for a
+  compressed texture feature the host's device has gets the host's device).
+  Every other optional feature, timestamp queries among them, is off unless
+  requested.
 - **Presenting.** The cart renders into the surface it creates from
   `WGPUEmscriptenSurfaceSourceCanvasHTMLSelector` with the selector
   `"#canvas"`: it configures that surface once (its own size, any format the

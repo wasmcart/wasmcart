@@ -155,6 +155,19 @@ for (GLint i = 0; i < n; i++)
 ```
 
 Both strings live in the cart's heap (SPEC.md, "Cart memory the host writes").
+A compressed texture format is listed only where the GPU takes it: the JS
+host enables each WebGL compressed texture extension the context returns from
+`getExtension` and lists it under the GLES names carts check
+(`EXT_texture_compression_bptc` as `GL_EXT_texture_compression_bptc`,
+`WEBGL_compressed_texture_s3tc` as `GL_EXT_texture_compression_s3tc` and
+`GL_EXT_texture_compression_dxt1`, `EXT_texture_compression_rgtc` as
+`GL_EXT_texture_compression_rgtc`, `WEBGL_compressed_texture_s3tc_srgb` as
+`GL_EXT_texture_compression_s3tc_srgb`, `WEBGL_compressed_texture_astc` as
+`GL_KHR_texture_compression_astc_ldr`, plus the WebGL name and `GL_` + it);
+under Node, webgl-node answers `getExtension` from the native context's own
+extensions. Before wasmcart 0.45.0 it listed BPTC, S3TC and RGTC whatever the
+GPU had. ETC2 is core in GLES 3.0 and needs no extension on the native hosts;
+in a browser it is `WEBGL_compressed_texture_etc`.
 On Core 3.3 contexts,
 the host also injects GLES-equivalent extension names (`GL_OES_*`, `GL_EXT_*`)
 so GLES-targeting code (like gl4es) can detect features.

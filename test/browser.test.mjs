@@ -582,7 +582,12 @@ const bc7 = await page.evaluate(async () => {
     const host = new CartHostWeb();
     await host.load('/test/fixtures/bc7array.wasc', { glBackend: gl, directPresent: false });
     const ex = host.instance.exports;
-    if (!gl.getExtension('EXT_texture_compression_bptc')) { host.destroy(); return { noBptc: true }; }
+    // GL_EXTENSIONS names BPTC exactly when this context has it (wasmcart 0.45.0)
+    const want = new TextEncoder().encode('GL_EXT_texture_compression_bptc\0');
+    new Uint8Array(host.memory.buffer).set(want, ex.t_name_buf());
+    const listsBptc = ex.t_has_ext(ex.t_name_buf()) === 1;
+    const hasBptc = !!gl.getExtension('EXT_texture_compression_bptc');
+    if (!hasBptc) { host.destroy(); return { noBptc: true, listsBptc }; }
     ex.t_skip_upload(skip);
     const count = ex.t_ext_count();
     const names = ex.t_ext_names(0x1F03, count);
@@ -593,12 +598,14 @@ const bc7 = await page.evaluate(async () => {
       gl.readPixels(x, 16, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
       return Array.from(out.slice(0, 3)).map((v) => (v > 128 ? 1 : 0)).join('');
     };
-    const res = { allNamed: count > 0 && names === count, error: ex.t_upload_error(), columns: [px(16), px(48), px(80), px(112)] };
+    const res = { listsBptc, allNamed: count > 0 && names === count, error: ex.t_upload_error(), columns: [px(16), px(48), px(80), px(112)] };
     host.destroy();
     return res;
   };
   return { real: await run(0), control: await run(1) };
 });
+check('GL_EXTENSIONS lists GL_EXT_texture_compression_bptc exactly when the context has EXT_texture_compression_bptc',
+      bc7.real.listsBptc, !bc7.real.noBptc);
 if (bc7.real.noBptc) {
   console.log('SKIP  bc7array: this browser GPU has no EXT_texture_compression_bptc');
 } else {
@@ -937,6 +944,20 @@ const wgpu2 = await page.evaluate(async () => {
                 before: [g.width, g.height, ...px(g, 4, 4)], after: [f.width, f.height, ...px(f, 4, 4)] };
   host.destroy();
 
+  // the host device carries texture-compression-bc where the adapter has it
+  // (wasmcart 0.45.0), so the cart's BC7 block is sampled on it, and the
+  // cart's request for BC returns that device
+  const bcAdapter = (await navigator.gpu.requestAdapter())?.features?.has('texture-compression-bc') || false;
+  host = new CartHostWeb();
+  await host.load('/test/fixtures/wgpubc7.wasc');
+  for (let i = 0; i < 60 && !field(host, 'bc.request'); i++) { host.runFrame([]); await new Promise((r) => setTimeout(r, 10)); }
+  for (let i = 0; i < 3; i++) { host.runFrame([]); await tick(); }
+  host.runFrame([]);
+  f = await host.readGpuFrame();
+  out.bc7 = { adapter: bcAdapter, device: host.getGpuDevice().features.has('texture-compression-bc'), host: field(host, 'bc.host'),
+              request: field(host, 'bc.request'), errors: field(host, 'bc.errors'), px: px(f, 16, 16) };
+  host.destroy();
+
   host = new CartHostWeb();
   await host.load('/test/fixtures/wgpuvram.wasc');
   for (let i = 0; i < 600; i++) { host.runFrame([]); await tick(); }
@@ -964,6 +985,14 @@ check('webgpu textures: every sampler / mip / render-target case matches (the ca
 check('webgpu edges: second device, its uncaptured error, device loss, resize',
       wgpu2.edges, { adapter: 1, device: 1, separate: 1, uncaptured: 1, lost: 2, info: [160, 120], before: [128, 96, 0, 255, 0], after: [160, 120, 0, 0, 255] });
 check('webgpu: 600 frames of create / use / release, no errors', wgpu2.vram, { frames: 600, errors: 0 });
+if (wgpu2.bc7.adapter) {
+  const near = wgpu2.bc7.px.every((v, k) => Math.abs(v - [255, 129, 65][k]) <= 2);
+  check('webgpu: the host device has texture-compression-bc, and a cart samples its BC7 texture',
+        [wgpu2.bc7.device, wgpu2.bc7.host, wgpu2.bc7.request, wgpu2.bc7.errors, near ? 'bc7 colour' : wgpu2.bc7.px], [true, 1, 1, 0, 'bc7 colour']);
+} else {
+  check('webgpu: an adapter without texture-compression-bc gives a device without it, and the cart still runs',
+        [wgpu2.bc7.device, wgpu2.bc7.host, wgpu2.bc7.px], [false, 0, [0, 0, 0]]);
+}
 
 // ─── WebGPU: released textures and buffers are destroyed once unused ──────
 // (src/wgpu/release.js; test/wgpu-claim.test.js on the Node host)

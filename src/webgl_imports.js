@@ -96,11 +96,32 @@ export function createWebGLImports({ getMemory, ctx, allocator, getExports, nati
   ctx.getExtension('EXT_color_buffer_float');
   ctx.getExtension('EXT_float_blend');
   ctx.getExtension('EXT_texture_norm16');
-  ctx.getExtension('WEBGL_compressed_texture_s3tc');
-  ctx.getExtension('WEBGL_compressed_texture_s3tc_srgb');
-  ctx.getExtension('EXT_texture_compression_bptc');
-  ctx.getExtension('EXT_texture_compression_rgtc');
   ctx.getExtension('EXT_disjoint_timer_query_webgl2'); // GL_TIME_ELAPSED_EXT / GL_GPU_DISJOINT_EXT queries
+
+  // Compressed texture formats: each WebGL extension is enabled here, and
+  // listed (under its WebGL name, GL_ + that name, and the GLES names carts
+  // check) only when the context returned it, so a cart never sees a format
+  // the GPU cannot take. In a browser that is the browser's answer; under
+  // Node, webgl-node's, which reads the native context's own extensions.
+  const _compressedExtensions = {
+    WEBGL_compressed_texture_s3tc: ['GL_EXT_texture_compression_s3tc', 'GL_EXT_texture_compression_dxt1'],
+    WEBGL_compressed_texture_s3tc_srgb: ['GL_EXT_texture_compression_s3tc_srgb'],
+    EXT_texture_compression_bptc: ['GL_EXT_texture_compression_bptc'],
+    EXT_texture_compression_rgtc: ['GL_EXT_texture_compression_rgtc'],
+    WEBGL_compressed_texture_astc: ['GL_KHR_texture_compression_astc_ldr'],
+    WEBGL_compressed_texture_etc: [], // ETC2 / EAC: core in GLES 3.0, only an extension in WebGL2
+    WEBGL_compressed_texture_etc1: ['GL_OES_compressed_ETC1_RGB8_texture'],
+    WEBGL_compressed_texture_pvrtc: ['GL_IMG_texture_compression_pvrtc'],
+  };
+  const _compressedNames = [];
+  for (const [name, glNames] of Object.entries(_compressedExtensions)) {
+    const ext = ctx.getExtension(name);
+    if (!ext) continue;
+    _compressedNames.push(name, 'GL_' + name, ...glNames);
+    if (name === 'WEBGL_compressed_texture_astc' && ext.getSupportedProfiles?.().includes('hdr')) {
+      _compressedNames.push('GL_KHR_texture_compression_astc_hdr');
+    }
+  }
 
   // Build extension list with "GL_" prefix (native GLES convention).
   // Also include custom extensions for compatibility with engine feature detection.
@@ -111,20 +132,16 @@ export function createWebGLImports({ getMemory, ctx, allocator, getExports, nati
     'GL_OES_texture_float_linear',
     'GL_EXT_color_buffer_float',
     'GL_EXT_float_blend',
-    'GL_EXT_texture_compression_s3tc',
-    'GL_EXT_texture_compression_dxt1',
-    'GL_EXT_texture_compression_bptc',
-    'GL_EXT_texture_compression_rgtc',
-    'WEBGL_compressed_texture_s3tc',
-    'WEBGL_compressed_texture_s3tc_srgb',
   ];
   const _allExtensions = (() => {
     const browserExts = ctx.getSupportedExtensions() || [];
     const set = new Set();
     for (const ext of browserExts) {
+      if (ext in _compressedExtensions) continue; // listed below, when enabled
       set.add(ext);
       if (!ext.startsWith('GL_')) set.add('GL_' + ext);
     }
+    for (const ext of _compressedNames) set.add(ext);
     for (const ext of _extraExtensions) set.add(ext);
     // Remove GLES2-only extensions that are built-in in GLES3/WebGL2.
     // Ganesh adds #extension directives for these which fail in GLSL 300 es.

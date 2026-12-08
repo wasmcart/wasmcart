@@ -94,6 +94,36 @@ export function describeAdapter(adapter, options) {
   };
 }
 
+/**
+ * The optional features the host's device carries where the adapter has them
+ * (SPEC.md, "The host owns the GPU"): the compressed texture formats, so a cart
+ * that ships BC, ETC2 or ASTC textures uploads them on the device
+ * emscripten_webgpu_get_device() gives it, after checking each with
+ * wgpuDeviceHasFeature. Only features the adapter reports are requested, so a
+ * GPU without them still gets its device.
+ */
+export const WGPU_HOST_OPTIONAL_FEATURES = Object.freeze([
+  'texture-compression-bc',
+  'texture-compression-bc-sliced-3d',
+  'texture-compression-etc2',
+  'texture-compression-astc',
+]);
+
+/**
+ * The descriptor the host's device is requested with: the floor (no required
+ * limits) plus each of WGPU_HOST_OPTIONAL_FEATURES the adapter has.
+ * texture-compression-bc-sliced-3d is only asked for with
+ * texture-compression-bc, which it depends on.
+ * @param {object} adapter - a GPUAdapter
+ * @returns {{requiredFeatures: string[]}}
+ */
+export function hostDeviceDescriptor(adapter) {
+  const has = f => !!adapter?.features?.has?.(f);
+  const requiredFeatures = WGPU_HOST_OPTIONAL_FEATURES.filter(f => has(f)
+    && (f !== 'texture-compression-bc-sliced-3d' || has('texture-compression-bc')));
+  return { requiredFeatures };
+}
+
 /** True for a function name the WebGPU glue provides. */
 export function isWgpuImportName(name) {
   return /^(wgpu|emwgpu)[A-Z]/.test(name) || name.startsWith('emscripten_webgpu_');
@@ -265,11 +295,13 @@ export async function createWgpuSession({ moduleImports, gpu, adapter: givenAdap
   const adapter = requested.adapter;
   const adapterOpts = requested.adapterOptions;
   if (!adapter) throw new Error('This host has no WebGPU adapter (check the GPU driver), so it cannot run a WebGPU cart');
-  // The host's device has the default features and limits: the tier's
-  // floor, which is what emscripten_webgpu_get_device() hands a cart. A cart
-  // that asks for more through wgpuAdapterRequestDevice gets a device made
-  // for exactly that request (see cartAdapter below), as in a browser.
-  const device = await adapter.requestDevice();
+  // The host's device has the default limits and, beyond the tier's floor,
+  // the compressed texture features the adapter has (hostDeviceDescriptor):
+  // that is what emscripten_webgpu_get_device() hands a cart. A cart that asks
+  // for more through wgpuAdapterRequestDevice gets a device made for exactly
+  // that request (see cartAdapter below), as in a browser; one asking only
+  // for what this device has gets this device.
+  const device = await adapter.requestDevice(hostDeviceDescriptor(adapter));
   const extraDevices = [];
   // The host's device lost while the cart runs: every WebGPU call after it
   // does nothing, so the host stops calling wc_render and tells its embedder
