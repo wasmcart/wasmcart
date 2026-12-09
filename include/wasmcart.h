@@ -159,7 +159,21 @@ typedef struct {
     // built before it has a 20-byte struct, and the host must not write past it).
     uint32_t hardware_threads;  // the host machine's hardware threads (logical CPUs
                                 // this process may use); 0 = unknown. Read once at wc_init
+    // Offset 24, written only when the cart sets WC_FLAG_HOST_QUALITY (a cart
+    // built before it has a 24-byte struct, and the host must not write past it).
+    uint32_t preferred_quality; // the graphics quality preset the host would like the
+                                // cart to start at: WC_QUALITY_* below, 0 = no preference.
+                                // A hint: the player's own choice wins, and a
+                                // deterministic run ignores it. Read once at wc_init
 } wc_host_info_t;
+
+// wc_host_info_t.preferred_quality (SPEC.md, "wc_host_info_t")
+#define WC_QUALITY_NONE     0u
+#define WC_QUALITY_VERY_LOW 1u
+#define WC_QUALITY_LOW      2u
+#define WC_QUALITY_MEDIUM   3u
+#define WC_QUALITY_HIGH     4u
+#define WC_QUALITY_ULTRA    5u
 
 // Host-info flag: the host selected WebGPU for a cart that imports BOTH the
 // `gl` module and WebGPU functions (SPEC.md, "WebGPU"). 0 means GL. A cart
@@ -327,6 +341,9 @@ typedef struct {
 // The cart's wc_host_info_t has hardware_threads (24 bytes): the host writes it.
 // wc_cart.h's WC_FILL_INFO sets it (its wc_host_info_t is this header's).
 #define WC_FLAG_HOST_THREADS (1 << 7)
+// The cart's wc_host_info_t has preferred_quality (28 bytes): the host writes it.
+// wc_cart.h's WC_FILL_INFO sets it (its wc_host_info_t is this header's).
+#define WC_FLAG_HOST_QUALITY (1 << 8)
 
 // Info struct (returned by wc_get_info)
 typedef struct {

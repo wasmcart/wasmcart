@@ -25,6 +25,8 @@ import {
   FLAG_DEBUG,
   FLAG_DETERMINISTIC,
   FLAG_HOST_THREADS,
+  FLAG_HOST_QUALITY,
+  QUALITY_ULTRA,
   HOST_FLAG_DETERMINISTIC,
   HOST_FLAG_GPU_WGPU,
   HOST_FLAG_ASSET_PREFETCH,
@@ -273,6 +275,21 @@ function warnStaleFileList(declared, onDisk, dirPath) {
 const DEFAULT_GL_W = 1280;
 const DEFAULT_GL_H = 720;
 
+
+/**
+ * The preferred_quality a host writes (SPEC.md, "wc_host_info_t"): 0 (none)
+ * when the caller has no preference, else QUALITY_VERY_LOW..QUALITY_ULTRA.
+ * @param {number|undefined} q - options.preferredQuality
+ * @returns {number}
+ */
+function hostQuality(q) {
+  if (q === undefined || q === null) return 0;
+  if (!Number.isInteger(q) || q < 0 || q > QUALITY_ULTRA) {
+    throw new TypeError(`preferredQuality must be an integer 0 (none) to ${QUALITY_ULTRA} (QUALITY_ULTRA), got ${q}`);
+  }
+  return q;
+}
+
 export class CartHost {
   /** Cap per debug-event ring (log / marks) between drains. */
   static MAX_DEBUG_EVENTS = MAX_DEBUG_EVENTS;
@@ -400,8 +417,12 @@ export class CartHost {
    * @param {object|Function} [options.glBackend] - WebGL2RenderingContext (from webgl-node or browser),
    *   OR a factory (sync or async) returning one. The factory is invoked once, only if the cart's
    *   wasm imports from the "gl" module - so launchers don't need to know a cart is GL up front.
+   * @param {number} [options.preferredQuality] - the graphics quality preset the host prefers, written to
+   *   wc_host_info_t.preferred_quality for a cart that sets FLAG_HOST_QUALITY: QUALITY_VERY_LOW (1) to
+   *   QUALITY_ULTRA (5), 0 or absent for none. A hint: the player's own choice in the cart wins.
    */
   async load(source, options = {}) {
+    hostQuality(options.preferredQuality); // an invalid preference throws before any work
     this._alloc = createCartAllocator({ getExports: () => this.instance?.exports, getMemory: () => this.memory });
     let wasmBytes;
 
@@ -2695,6 +2716,8 @@ export class CartHost {
     // The cart's host-info struct has hardware_threads (offset 20): only then
     // may the host write it (an older cart's struct ends at 20 bytes).
     info.wantsHostThreads = !!(info.flags & FLAG_HOST_THREADS);
+    // ...and preferred_quality (offset 24) only for a cart that sets this one.
+    info.wantsHostQuality = !!(info.flags & FLAG_HOST_QUALITY);
 
     return info;
   }
@@ -2718,6 +2741,8 @@ export class CartHost {
       | (options.assetPrefetch === false ? 0 : HOST_FLAG_ASSET_PREFETCH);
     // the machine's hardware threads, for a cart that sizes a thread pool
     if (this.info.wantsHostThreads) u32[base + 5] = availableParallelism();
+    // the quality preset the host prefers (QUALITY_*), 0 for none
+    if (this.info.wantsHostQuality) u32[base + 6] = hostQuality(options.preferredQuality);
   }
 
   _writeTime(timeMs, deltaMs, frame) {

@@ -644,6 +644,7 @@ typedef struct {
 #define WC_FLAG_DEBUG       0x20  // cart exports wc_debug_state() (opt-in, default off)
 #define WC_FLAG_DETERMINISTIC 0x40 // cart honors deterministic mode (opt-in, default off)
 #define WC_FLAG_HOST_THREADS  0x80 // cart's wc_host_info_t has hardware_threads (24 bytes)
+#define WC_FLAG_HOST_QUALITY  0x100 // cart's wc_host_info_t has preferred_quality (28 bytes)
 ```
 
 Host-info flags (`wc_host_info_t.flags`, written by the host BEFORE `wc_init`,
@@ -671,7 +672,16 @@ typedef struct {
     uint32_t flags;             // 16: WC_HOST_FLAG_*
     // only with WC_FLAG_HOST_THREADS
     uint32_t hardware_threads;  // 20: the host machine's hardware threads, 0 = unknown
+    // only with WC_FLAG_HOST_QUALITY
+    uint32_t preferred_quality; // 24: the quality preset the host prefers, 0 = none
 } wc_host_info_t;
+
+#define WC_QUALITY_NONE     0  // no preference: the cart picks its own default
+#define WC_QUALITY_VERY_LOW 1
+#define WC_QUALITY_LOW      2
+#define WC_QUALITY_MEDIUM   3
+#define WC_QUALITY_HIGH     4
+#define WC_QUALITY_ULTRA    5
 ```
 
 **`hardware_threads`** is the number of hardware threads (logical CPUs) the
@@ -688,6 +698,33 @@ writes nothing at offset 20 otherwise. A cart that sets the flag and runs on a
 host that predates it reads the 0 it initialised the field with: unknown.
 `wc_cart.h`'s `WC_FILL_INFO` sets the flag, since its `wc_host_info_t` is the
 24-byte one.
+
+**`preferred_quality`** is the graphics quality preset the host would like the
+cart to start at, on a five-step scale every engine can map onto its own
+settings: Very Low (1), Low (2), Medium (3), High (4), Ultra (5); 0 means the
+host has no preference and the cart starts at its own default. A web player on
+a laptop asks for Medium so a game opens at a load the machine can carry; a
+host on a desktop GPU may ask for High or leave it 0. A host takes it from its
+user's setting where it has one (the JS hosts: `preferredQuality` in the load
+options; `wasmcart play --quality n`).
+
+It is a hint the cart MAY honour, and only as a starting point:
+
+- The player's own choice wins. A cart that remembers a quality the player
+  picked in its own settings starts at that, whatever the host prefers, and a
+  player can always change quality in the cart's settings afterwards.
+- A deterministic run (`WC_HOST_FLAG_DETERMINISTIC`) MUST ignore it, so a
+  replay's pixels do not depend on the host that runs it.
+- A cart MUST NOT lower quality below it on its own, or treat it as a cap: it
+  is where the cart starts, not a limit.
+
+The field is written **only** when the cart sets `WC_FLAG_HOST_QUALITY`,
+declaring a 28-byte struct (with `hardware_threads` at 20, which the host
+writes only for `WC_FLAG_HOST_THREADS` as above); a host writes nothing at
+offset 24 otherwise. A host without a preference writes 0 there, and a host
+that predates the field writes nothing, so the cart reads the 0 it initialised
+the field with. `wc_cart.h`'s `WC_FILL_INFO` sets the flag, since its
+`wc_host_info_t` is the 28-byte one.
 
 ---
 

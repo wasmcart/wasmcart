@@ -132,8 +132,11 @@ export const HOST_INFO_FIELDS = {
   // Written only for a cart that sets FLAG_HOST_THREADS: a cart built before
   // the field has a 20-byte struct, and the bytes after it are its own.
   HARDWARE_THREADS: 20,
+  // Written only for a cart that sets FLAG_HOST_QUALITY (a 28-byte struct):
+  // the graphics quality preset the host would like the cart to start at.
+  PREFERRED_QUALITY: 24,
 };
-export const HOST_INFO_SIZE = 20; // 24 for a cart that sets FLAG_HOST_THREADS
+export const HOST_INFO_SIZE = 20; // 24 with FLAG_HOST_THREADS, 28 with FLAG_HOST_QUALITY
 
 // Cart info flags (wc_info_t.flags)
 export const FLAG_AUDIO_F32 = 1 << 0;  // audio ring buffer uses float32
@@ -148,6 +151,18 @@ export const FLAG_DETERMINISTIC = 1 << 6; // cart honors deterministic mode (opt
 // The cart's wc_host_info_t has hardware_threads at offset 20 (24 bytes): the
 // host writes the machine's hardware thread count there, 0 when it cannot tell.
 export const FLAG_HOST_THREADS = 1 << 7;
+// The cart's wc_host_info_t has preferred_quality at offset 24 (28 bytes): the
+// host writes the quality preset it prefers there (QUALITY_*), 0 for none.
+export const FLAG_HOST_QUALITY = 1 << 8;
+
+// wc_host_info_t.preferred_quality: a hint the cart MAY honour. The player's
+// own choice always wins, and a deterministic run ignores it.
+export const QUALITY_NONE     = 0;
+export const QUALITY_VERY_LOW = 1;
+export const QUALITY_LOW      = 2;
+export const QUALITY_MEDIUM   = 3;
+export const QUALITY_HIGH     = 4;
+export const QUALITY_ULTRA    = 5;
 
 // Peer connection state (wc_peer_state)
 export const PEER_CONNECTING = 0;

@@ -37,7 +37,7 @@ if (sub === 'pack') {
   console.log('       wasmcart index <cart-dir>   (list assets for web hosts)');
   console.log('       wasmcart art <carts> --esde <dir>   (art for ES-DE; --libretro, --out)');
   console.log('       wasmcart test               (the test cart: pads, touch, sound, saves)');
-  console.log('Player options: --term, --window, --gl, --zoom n, --width px, --height px,');
+  console.log('Player options: --term, --window, --gl, --zoom n, --width px, --height px, --quality 0-5,');
   console.log('  --no-resize, --stretch, --fullscreen (-f), --frames n, --shot out.png,');
   console.log('  --wav out.wav, --seed n, --scale cols, --stats   (details: wasmcart play --help)');
   console.log('Terminal (--term): --symbols set, --colors mode, --fg-only, --dither, --contrast n,');

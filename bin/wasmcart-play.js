@@ -52,7 +52,7 @@ const argv = process.argv.slice(2);
 let cartPath = null;
 // resizable + letterbox are the DEFAULTS; --no-resize and --stretch opt out.
 const opt = { frames: 0, shot: null, wav: null, seed: null, scale: 0, fps: DEFAULT_TERM.fps, stats: false,
-  symbols: null, colors: DEFAULT_TERM.colors, fgOnly: false, dither: false, contrast: DEFAULT_TERM.contrast, term: false, window: false, gl: false, zoom: 0, width: 0, height: 0, resizable: true, stretch: false, fullscreen: false };
+  symbols: null, colors: DEFAULT_TERM.colors, fgOnly: false, dither: false, contrast: DEFAULT_TERM.contrast, term: false, window: false, gl: false, zoom: 0, width: 0, height: 0, resizable: true, stretch: false, fullscreen: false, quality: undefined };
 
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
@@ -76,11 +76,14 @@ for (let i = 0; i < argv.length; i++) {
     case '--zoom':   opt.zoom = parseInt(argv[++i], 10) || 0; break;
     case '--width':  opt.width = parseInt(argv[++i], 10) || 0; break;
     case '--height': opt.height = parseInt(argv[++i], 10) || 0; break;
+    case '--quality': opt.quality = Number(argv[++i]); break;
     case '--no-resize': opt.resizable = false; break;
     case '--stretch':   opt.stretch = true; break;
     case '--fullscreen': case '-f': opt.fullscreen = true; break;
     case '-h': case '--help':
-      console.log('Usage: wasmcart-play <cart.wasc | cart-dir | URL> [--frames n] [--shot out.png] [--wav out.wav] [--seed n] [--term] [--window] [--gl] [--zoom n] [--width px] [--height px] [--no-resize] [--stretch] [--fullscreen] [--stats]');
+      console.log('Usage: wasmcart-play <cart.wasc | cart-dir | URL> [--frames n] [--shot out.png] [--wav out.wav] [--seed n] [--term] [--window] [--gl] [--zoom n] [--width px] [--height px] [--quality 0-5] [--no-resize] [--stretch] [--fullscreen] [--stats]');
+      console.log('--quality n: the graphics quality the host prefers (wc_host_info_t.preferred_quality): 1 very low,');
+      console.log('  2 low, 3 medium, 4 high, 5 ultra, 0 none. A hint for carts that read it; the game\'s own setting wins.');
       console.log('Terminal player (--term) options, the same names and values as retroemu\'s:');
       console.log('  --symbols <set>    ascii (default), block, half, ascii+block, solid, stipple, quad,');
       console.log('                     sextant, octant, braille, matrix, halfblock');
@@ -259,6 +262,7 @@ async function main() {
   // wherever it was last played.
   const savPath = savPathFor(cartPath);
   loadOpts.saveData = loadSave(savPath);
+  if (opt.quality !== undefined) loadOpts.preferredQuality = opt.quality;
   // Declared here because EVERY exit path has to save, not just the
   // interactive one; assigned once the host exists.
   let persistSave = () => {};

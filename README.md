@@ -121,6 +121,7 @@ stretched into one.
 | *(default)* | window opens at the cart's size (2× when the cart is 400px tall or less), resizable, letterboxed |
 | `--zoom n` | open at n× the cart's size (still resizable) |
 | `--width px --height px` | open the window at an explicit size instead |
+| `--quality n` | the graphics quality the host prefers, 1 very low to 5 ultra (0 none): a starting point for carts that read it, the game's own setting wins |
 | `--window` / `--gl` | force the SDL window / force the GL window up front (both are auto-detected; `--gl` is for hybrid carts and debugging) |
 | `--fullscreen`, `-f` | fill the display; the frame is letterboxed into it |
 | `--no-resize` | pin the window to the cart's size; no bars, no scaling |
@@ -527,6 +528,10 @@ await cart.load('game.wasc', {
                                 // instead of the one the host makes itself
   preferredWidth: 800,          // hint for resolution negotiation
   preferredHeight: 600,
+  preferredQuality: QUALITY_MEDIUM, // the quality preset the host prefers (QUALITY_VERY_LOW..
+                                // QUALITY_ULTRA, 0 none), for a cart that sets
+                                // FLAG_HOST_QUALITY: where it starts, the player's own
+                                // choice in the game wins
   saveData: existingSaveBuffer,  // restore previous save
   wasm: fetch('game.wasm'),     // CartHostWeb: the cart's wasm at its own URL (or a
                                 // fetch already started), compiled while it downloads

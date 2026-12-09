@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.46.0
+
+**A host can say which graphics quality it would like a cart to start at.** `wc_host_info_t` gains
+`preferred_quality` at byte offset 24, on a five-step scale every engine can map onto its own settings:
+`WC_QUALITY_VERY_LOW` (1), `_LOW` (2), `_MEDIUM` (3), `_HIGH` (4) and `_ULTRA` (5), with 0 for no preference (the
+cart starts at its own default). A web player on a laptop asks for Medium so a game opens at a load the machine can
+carry. It is a hint the cart MAY honour, and only as a starting point: a quality the player picked in the cart wins,
+the player can change it in the cart afterwards, a deterministic run ignores it, and a cart never treats it as a cap.
+SPEC.md ("wc_host_info_t") says so.
+
+An ADDITIVE change, gated as `hardware_threads` was: a cart declares the 28-byte struct with the new flag
+`WC_FLAG_HOST_QUALITY` (`FLAG_HOST_QUALITY`, `1 << 8`), and only then does a host write offset 24, so a cart built
+before it keeps the word after its struct. `wc_cart.h`'s `WC_FILL_INFO` sets the flag. Both JS hosts take it as the
+load option `preferredQuality` (an integer 0 to 5; anything else throws before the load starts) and write 0 when it is
+not given; `wasmcart play --quality n` passes one. index.js and web.js export `FLAG_HOST_QUALITY` and `QUALITY_NONE`
+to `QUALITY_ULTRA`. A host that predates the field (wasmcart-native and the libretro core until they take it) writes
+nothing there, so such a cart reads the 0 it initialised: no preference.
+
+test/host-quality.test.js runs test/fixtures/hostquality.c (built by hostquality.build.sh) on both hosts: the value
+given is what `wc_init` reads, no option reads 0, an out-of-range value is refused, and a cart without the flag (a
+24-byte struct with a sentinel after it) keeps its sentinel. Its controls fail it: with the host's write removed the
+cart reads 0 for Medium, and with the write made unconditional the legacy cart's sentinel is overwritten.
+
 ## 0.45.0
 
 **wasmcart.h declares glCompressedTexImage3D and glGetStringi.** Every host already served both `gl` imports (the JS

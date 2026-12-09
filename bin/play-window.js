@@ -89,6 +89,7 @@ export async function runWindowed(cartPath, opt, { CartHost, toInt16, gpuLostMes
   // cart SRAM: a .sav next to the cart, loaded before wc_init, written on quit
   const savPath = savPathFor(saveIdentity);
   loadOpts.saveData = loadSave(savPath);
+  if (opt.quality !== undefined) loadOpts.preferredQuality = opt.quality;
 
   // GL is AUTO-DETECTED: this factory is handed to CartHost, which invokes it
   // only if the cart's wasm actually imports from the "gl" module - the
