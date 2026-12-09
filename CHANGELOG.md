@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.47.0
+
+**Carts are told what art they lack.** After every pack, `wasmcart-pack` prints a checklist of what the cart lacks
+that launchers show: no art at all, or no icon, cover or screenshots, and no title, description or author. Each line
+says what to make and at what size, and the list ends with the art guide's address. It is advice only: the cart is
+packed and the exit code stays 0, and `--no-checklist` drops it. The SPEC is unchanged: no host gates on art.
+
+New `wasmcart check <cart.wasc | cart-dir | dir of .wasc> [--strict]` reads a cart without running it and prints the
+same checklist, then problems (art under docs/art.md's minimum size or of the wrong shape, files the manifest names
+that are not in the cart, screenshots with no label, a title over 64 or a description over 300 characters, a missing
+entry) and notes (background, logo or title picture worth adding, a dev version, no `controls` hint). Exit 0 unless
+a cart cannot be read; `--strict` exits 1 on any to-do or problem, for CI. `src/cartCheck.js` has the checks
+(`cartChecklist`, `checkCart`); test/check.test.js covers both commands with controls.
+
+docs/art.md now opens with why every cart meant for players should carry an icon, a cover and screenshots, a minimum
+checklist, and how to take screenshots from the running cart. The README gains "Making a cart" (build, art, pack,
+check, play) and a `wasmcart check` section. New docs/AGENTS-cart.md is language-neutral guidance for an agent making
+a cart (the language SDKs carry adapted copies), and a root AGENTS.md covers working on wasmcart itself.
+
 ## 0.46.1
 
 **Security: dependencies off the vulnerable tar and yauzl.** native-dawn 0.1.7 and native-gles 0.7.4 (through

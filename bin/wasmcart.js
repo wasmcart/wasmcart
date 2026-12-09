@@ -7,6 +7,7 @@
  *   wasmcart pack --wasm cart.wasm [options]           package a .wasc
  *   wasmcart index <cart-dir> [--check|--remove]       write manifest `files`
  *   wasmcart art <carts> --esde|--libretro|--out <dir>  copy carts' art for frontends
+ *   wasmcart check <carts> [--strict]                 what a cart lacks (art, title...)
  *   wasmcart test [options]                            play the test cart (testcart/)
  *
  * Player options and keys: see `wasmcart play --help` (bin/wasmcart-play.js).
@@ -23,6 +24,9 @@ if (sub === 'pack') {
 } else if (sub === 'art') {
   process.argv.splice(2, 1);
   await import('./wasmcart-art.js');
+} else if (sub === 'check') {
+  process.argv.splice(2, 1);
+  await import('./wasmcart-check.js');
 } else if (sub === 'test') {
   // the host test cart: pads, touch, keyboard, sound and saves on one screen
   const { fileURLToPath } = await import('node:url');
@@ -36,6 +40,7 @@ if (sub === 'pack') {
   console.log('       wasmcart pack --wasm cart.wasm');
   console.log('       wasmcart index <cart-dir>   (list assets for web hosts)');
   console.log('       wasmcart art <carts> --esde <dir>   (art for ES-DE; --libretro, --out)');
+  console.log('       wasmcart check <carts> [--strict]   (what a cart lacks: art, title, description)');
   console.log('       wasmcart test               (the test cart: pads, touch, sound, saves)');
   console.log('Player options: --term, --window, --gl, --zoom n, --width px, --height px, --quality 0-5,');
   console.log('  --no-resize, --stretch, --fullscreen (-f), --frames n, --shot out.png,');

@@ -21,6 +21,19 @@ This repository is the **specification** and its **reference implementations**.
 - 📚 **[`docs/`](docs/)** - per-subsystem guides (input, networking, GL, framebuffer, fetch, porting)
 - 🧭 **[docs/positioning.md](docs/positioning.md)** - ship the artifact you debugged: `.wasc` primary, native backends optional, observability by construction
 
+## Making a cart
+
+1. **Build** `cart.wasm` with your language's SDK ([Writing Carts](#writing-carts)).
+2. **Make the art**: an icon, a cover and 3 to 6 screenshots in `art/`
+   ([docs/art.md](docs/art.md)). Launchers, play.wasmcart.org, ES-DE and
+   RetroArch show what the cart carries; a cart without art is a blank tile.
+3. **Pack** with the art and the words players see:
+   `npx wasmcart-pack --wasm cart.wasm --assets assets/ --art art/ -o game.wasc --title "My Game" --description "..." --author "Me"`
+4. **Check**: `npx wasmcart check game.wasc` lists what the cart still lacks.
+5. **Play**: `npx wasmcart game.wasc`, or `--frames 300 --shot out.png` headless.
+
+Agents making a cart: [docs/AGENTS-cart.md](docs/AGENTS-cart.md).
+
 ## Reference implementations
 
 Two reference hosts ship in this package - they define, by example, what a
@@ -75,6 +88,7 @@ npx wasmcart game.wasc --seed 7 --frames 60 --shot a.png           # determinist
 npx wasmcart game.wasc --no-resize  # pin the window to the cart's declared size
 npx wasmcart game.wasc --stretch    # fill the window, distorting the aspect ratio
 npx wasmcart pack --wasm cart.wasm -o game.wasc                    # packing, same front door
+npx wasmcart check game.wasc        # what the cart lacks: art, title, description, author
 npx wasmcart test                   # the test cart: pads, touch, keyboard, sound and saves
 ```
 
@@ -735,10 +749,31 @@ can check the result by reading `version` from the `.wasc`'s `manifest.json`.
 All flags: `--wasm`, `--assets`, `--source`, `--output`/`-o`, `--name`,
 `--version` (wins in both forms; default from git, above), `--version-from`,
 `--width`/`--height`, `--players`, `--controls` (comma-separated or
-repeatable; `none` writes `[]`), `--art <dir>`, `--title`, `--description`, `--author`, `--files`,
+repeatable; `none` writes `[]`), `--art <dir>`, `--title`, `--description`, `--author`, `--files`, `--no-checklist`,
 `--ws`/`--websocket` (repeatable). Bare positional arguments are
 taken as the wasm path, then the output path. `--pointer`, `--keyboard`, and
 `--data-channel` are accepted, warning no-ops from the double-gate era.
+
+After a pack it prints a checklist of what the cart lacks that launchers
+show (no art, or no icon, cover or screenshots; no title, description or
+author), each line saying what to make. It is advice: the cart is packed and
+the exit code is 0. `--no-checklist` drops it.
+
+### wasmcart check
+
+What a cart lacks and what is wrong with what it has, without running it:
+
+```bash
+npx wasmcart check game.wasc           # one cart (a cart directory works too)
+npx wasmcart check carts/ --strict     # every .wasc in carts/; exit 1 if any has a to-do or problem
+```
+
+Per cart it prints `[ ]` lines for the checklist above, `[!]` problems
+(art under [docs/art.md](docs/art.md)'s minimum size or of the wrong shape, a
+file the manifest names that is not in the cart, screenshots without a label,
+a title over 64 or a description over 300 characters, a missing entry) and
+`[-]` notes (art worth adding, a dev version, no `controls`). Exit 0 unless
+a cart cannot be read; `--strict` also exits 1 on any `[ ]` or `[!]`.
 
 ### wasmcart art
 
@@ -806,6 +841,11 @@ smallest carts anyone can produce. A complete Zig cart that fills the screen is
 | Rust | [wasmcart-rust](https://github.com/wasmcart/wasmcart-rust) - `no_std` bindings, `wc_cart!` macro |
 | Zig | [wasmcart-zig](https://github.com/wasmcart/wasmcart-zig) - freestanding bindings, comptime `Cart(.{...})` |
 | C / C++ | this repo's [`include/`](include/), or [wasmcart-sdl2](https://github.com/wasmcart/wasmcart-sdl2) to port an existing SDL game |
+
+Whatever the language, a cart for players also carries its art (an icon, a
+cover, screenshots) and a title, description and author: pack with `--art art/`
+and run `npx wasmcart check` ([Making a cart](#making-a-cart),
+[docs/art.md](docs/art.md), [docs/AGENTS-cart.md](docs/AGENTS-cart.md)).
 
 The rest of this section is the C path, which is also the reference for what any
 binding has to do.
@@ -958,7 +998,7 @@ An arcade game about one night of running a hackerspace: whoever does it, decide
 ## Documentation
 
 - **[SPEC.md](SPEC.md)** - the normative specification
-- **[`docs/`](docs/)** - per-subsystem guides: [input](docs/input.md), [networking](docs/networking.md), [GL surface](docs/gl-surface.md), [framebuffer](docs/bind_framebuffer.md), [fetch](docs/fetch.md), [porting](docs/porting.md), [art](docs/art.md)
+- **[`docs/`](docs/)** - per-subsystem guides: [input](docs/input.md), [networking](docs/networking.md), [GL surface](docs/gl-surface.md), [framebuffer](docs/bind_framebuffer.md), [fetch](docs/fetch.md), [porting](docs/porting.md), [art](docs/art.md), [making a cart (for agents)](docs/AGENTS-cart.md)
 - **[`include/`](include/)** - C headers for cart authors (`wc_cart.h` is the contract; `wc_fb.h`/`wc_gl.h`/math/mixer are a lightweight SDK)
 
 ## Vendored headers

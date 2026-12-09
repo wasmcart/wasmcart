@@ -1,14 +1,30 @@
 # Cart art
 
-A `.wasc` can carry its own pictures, so a launcher can show a cart properly
-without a scraper, an online database or a separate download: its icon on a
-home screen, its box art in a grid, key art behind its details, its
-screenshots. SPEC.md, "Manifest", field `art`, is the definition; this page
-is how to make the pictures and where hosts put them.
+**Every cart meant for players should carry an icon, a cover and
+screenshots.** A `.wasc` carries its own pictures, so every place a cart is
+shown can show it properly with no scraper, no online database and no
+separate download: the launcher grid, play.wasmcart.org, ES-DE and RetroArch
+(through `wasmcart art`), a phone's home screen. A cart without them is a
+blank tile with a file name, and nothing can fill that in later: no database
+knows a new game.
 
-Everything here is optional. A cart without art runs everywhere it ran
-before, and a host that knows nothing of `art` runs a cart that has it: hosts
-ignore manifest fields they do not know.
+The minimum a cart should ship:
+
+- [ ] `icon`: square PNG, 512 x 512
+- [ ] `cover`: portrait 2:3, 600 x 900 or more, the game's name on it
+- [ ] 3 to 6 `screenshots` of real play, each with a label
+- [ ] `title`, `description` and `author` (`wasmcart-pack --title --description --author`)
+
+and, for launchers that show more, a `background`, a `logo` and the
+`title` screen. `wasmcart-pack` prints what a cart lacks after every pack,
+and `npx wasmcart check game.wasc` lists it with the problems in what is
+there (sizes, shapes, missing files, unlabelled screenshots).
+
+SPEC.md, "Manifest", field `art`, is the definition; this page is how to make
+the pictures and where hosts put them. The art is still never a condition of
+running: a cart without it runs everywhere, a host that knows nothing of `art`
+runs a cart that has it (hosts ignore manifest fields they do not know), and
+no host refuses, delays or changes a cart over its art.
 
 ## What to make
 
@@ -77,6 +93,28 @@ directory in the manifest's own shape, its paths relative to the directory:
     { "path": "battle.png", "label": "Three ships trading broadsides at dusk" }
   ]
 }
+```
+
+### Making screenshots and the title picture
+
+Take them from the running cart, at its own resolution:
+
+```bash
+npx wasmcart game.wasc --frames 1 --shot art/title.png          # the title screen
+npx wasmcart game.wasc --frames 600 --shot art/screenshot-1.png # after 10 s of play
+```
+
+A headless run gets no input. For play past the title screen, play it in the
+terminal player with `--shot`: `npx wasmcart game.wasc --term --shot
+art/screenshot-2.png` writes the cart's full-resolution frame when you quit
+with `q`. A cart with a demo or attract mode can also be shot headless. Pick moments that show what the
+game is: the busy middle of a level, not an empty start.
+
+### Checking
+
+```bash
+npx wasmcart check game.wasc            # what is missing or wrong; exit 0
+npx wasmcart check carts/ --strict      # exit 1 if any cart lacks art (for CI)
 ```
 
 The pack tool puts the files in the archive under `art/` (outside the asset

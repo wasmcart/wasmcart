@@ -32,6 +32,10 @@
  *     instead (an SDK that packs a game's files from a staging copy points it
  *     at the game).
  *
+ *   After a pack it prints a checklist of what the cart lacks that launchers
+ *   show (art, title, description, author): advisory, the exit code stays 0.
+ *   --no-checklist skips it.
+ *
  *   --files  also record the asset list in the manifest (optional `files`), so
  *     the archive can be unzipped and served as a cart DIRECTORY on the web,
  *     where _filelist.txt has no other source. A .wasc itself never needs it.
@@ -41,6 +45,7 @@ import { createWriteStream, readFileSync, statSync, readdirSync } from 'fs';
 import { resolve, relative, join, basename, extname, dirname } from 'path';
 import { readArtDir, describeArtProblems } from '../src/cartArt.js';
 import { resolveCartVersion } from '../src/cartVersion.js';
+import { cartChecklist, ART_DOC } from '../src/cartCheck.js';
 import { ZipFile } from 'yazl';
 import { ABI_VERSION } from '../src/abi.js';
 
@@ -66,6 +71,7 @@ let artDir = null;      // --art: the cart's pictures (SPEC: manifest 'art')
 let title = null;       // --title: the game's name as people read it (SPEC: manifest 'title')
 let description = null;
 let author = null;
+let checklist = true;    // --no-checklist: skip the what-the-cart-lacks lines after a pack
 
 for (let i = 0; i < args.length; i++) {
   switch (args[i]) {
@@ -132,6 +138,9 @@ for (let i = 0; i < args.length; i++) {
       break;
     case '--author':
       author = args[++i];
+      break;
+    case '--no-checklist':
+      checklist = false;
       break;
     case '--help':
     case '-h':
@@ -489,6 +498,16 @@ outputStream.on('close', () => {
     console.log(`  Art:    ${art.files.length} files, ${formatSize(bytes)}`);
   }
   console.log(`  Total:  ${formatSize(outSize)}`);
+  // What the cart lacks that launchers show (art, title, description,
+  // author). Advisory: the cart is packed and runs without any of it.
+  const todo = checklist ? cartChecklist(manifest) : [];
+  if (todo.length) {
+    console.log('');
+    console.log('Checklist: the cart runs without these, but launchers and play.wasmcart.org show them:');
+    for (const t of todo) console.log(`  [ ] ${t}`);
+    console.log(`  How to make the art: ${ART_DOC}`);
+    console.log('  Check a packed cart: npx wasmcart check <game.wasc>');
+  }
 });
 
 zipfile.end();
@@ -528,6 +547,8 @@ function printUsage() {
   console.log(`  --title <text>     The game's name as people read it ("Tux Racer"; --name is the id)`);
   console.log(`  --description <t>  What the game is, a sentence or two (under 300 characters)`);
   console.log(`  --author <name>    Who made it, as it should be credited`);
+  console.log(`  --no-checklist     Skip the list of what the cart lacks (art, title,`);
+  console.log(`                     description, author) printed after a pack`);
   console.log(`  --files            Record the asset list in the manifest (optional; lets the`);
   console.log(`                     unzipped cart be served as a directory on the web)`);
   console.log(`  --ws <domain>      Allow WebSocket to domain (repeatable)`);
