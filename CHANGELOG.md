@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.46.1
+
+**Security: dependencies off the vulnerable tar and yauzl.** native-dawn 0.1.7 and native-gles 0.7.4 (through
+webgl-node) unpack their prebuilt binaries with tar 8.1.6, past the high-severity node-tar advisories up to 8.0.1,
+and yauzl 3.4.0 fixes GHSA-gmq8-994r-jv83 (an off-by-one in 3.2.0) in .wasc reading and art export.
+`npm audit` still reports tar 7.5.22 under @kmamal/sdl, whose install script unpacks its own SDL release with
+the version 7 API; tar 8 cannot take that script.
+
 ## 0.46.0
 
 **A host can say which graphics quality it would like a cart to start at.** `wc_host_info_t` gains

@@ -1,6 +1,6 @@
 {
   "name": "wasmcart",
-  "version": "0.46.0",
+  "version": "0.46.1",
   "description": "WASM cartridge host - load and run sandboxed .wasm and .wasc game carts",
   "type": "module",
   "main": "index.js",
@@ -57,7 +57,7 @@
     "@kmamal/sdl": "^0.11.13",
     "chafa-wasm": "^0.3.3",
     "fflate": "^0.8.3",
-    "native-dawn": "^0.1.6",
+    "native-dawn": "^0.1.7",
     "webgl-node": "^1.7.1",
     "webgpu-node": "^0.2.0",
     "yauzl": "^3.4.0",
