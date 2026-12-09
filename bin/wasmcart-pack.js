@@ -42,7 +42,7 @@
  */
 
 import { createWriteStream, readFileSync, statSync, readdirSync } from 'fs';
-import { resolve, relative, join, basename, extname, dirname } from 'path';
+import { resolve, relative, join, basename, extname, dirname, sep } from 'path';
 import { readArtDir, describeArtProblems } from '../src/cartArt.js';
 import { resolveCartVersion } from '../src/cartVersion.js';
 import { cartChecklist, ART_DOC } from '../src/cartCheck.js';
@@ -360,7 +360,10 @@ if (artDir) {
     process.exit(1);
   }
   for (const w of art.warnings) console.warn(`wasmcart-pack: ${w}`);
-  manifest.art = art.manifest;
+  // an art dir with no pictures (only a README of what to make) writes no
+  // `art` at all: an empty object would claim art the cart does not carry
+  if (art.files.length) manifest.art = art.manifest;
+  else art = null;
 }
 
 // A cart's own resolution, declared up front. A host sizes its window -- and
@@ -456,6 +459,9 @@ if (sourceDir) {
   const srcFiles = walkDir(sourceDir, '');
   for (const { fullPath, relPath } of srcFiles) {
     if (relPath === 'manifest.json' || relPath === entryRel) continue;
+    // an --art dir inside the tree packs once, under art/, and its README or
+    // art.json never ships as a cart file
+    if (artDir && (fullPath === artDir || fullPath.startsWith(artDir + sep))) continue;
     zipfile.addFile(fullPath, relPath);
     const s = statSync(fullPath);
     assetBytes += s.size;

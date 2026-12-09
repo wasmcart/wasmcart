@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.47.1
+
+**`wasmcart-pack --art` with a `--source` tree, and an art directory with no pictures.** An `--art` directory
+inside the `--source` tree was packed twice, once under `art/` and once at its path in the tree, so its README (a
+list of what to make) shipped as a cart file; the tree walk now skips it. An art directory holding no pictures yet
+wrote `"art": {}`, claiming art the cart does not carry; it now writes no `art` field, warns as before, and the
+checklist says the cart has no art. test/check.test.js covers both, each with a control.
+
 ## 0.47.0
 
 **Carts are told what art they lack.** After every pack, `wasmcart-pack` prints a checklist of what the cart lacks

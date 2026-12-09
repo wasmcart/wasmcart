@@ -160,3 +160,51 @@ test('wasmcart check: a file that is not a cart fails the run', () => {
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('an --art dir inside a --source tree packs once, and its README never ships', () => {
+  const { tmp, wasm } = setup();
+  try {
+    const src = join(tmp, 'game');
+    mkdirSync(join(src, 'art'), { recursive: true });
+    writeFileSync(join(src, 'cart.wasm'), readFileSync(wasm));
+    writeFileSync(join(src, 'manifest.json'), JSON.stringify({ name: 'game', entry: 'cart.wasm' }));
+    writeFileSync(join(src, 'data.txt'), 'kept');
+    writeFileSync(join(src, 'art', 'README.md'), 'what to make');
+    writeFileSync(join(src, 'art', 'icon.png'), png(512, 512));
+    const out = join(tmp, 'g.wasc');
+    const r = run(PACK, ['--source', src, '--art', join(src, 'art'), '-o', out]);
+    assert.equal(r.status, 0, r.stderr);
+    const zip = unzipSync(readFileSync(out));
+    const names = Object.keys(zip).sort();
+    assert.deepEqual(names, ['art/icon.png', 'cart.wasm', 'data.txt', 'manifest.json']);
+    // control: without --art the tree's own files all pack, the README included
+    const r2 = run(PACK, ['--source', src, '-o', join(tmp, 'h.wasc')]);
+    assert.equal(r2.status, 0, r2.stderr);
+    assert.ok(unzipSync(readFileSync(join(tmp, 'h.wasc')))['art/README.md']);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('an --art dir with no pictures writes no art field', () => {
+  const { tmp, wasm } = setup();
+  try {
+    const art = join(tmp, 'empty-art');
+    mkdirSync(art);
+    writeFileSync(join(art, 'README.md'), 'what to make');
+    const out = join(tmp, 'e.wasc');
+    const r = run(PACK, ['--wasm', wasm, '--art', art, '-o', out]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /no art found/);
+    const m = JSON.parse(new TextDecoder().decode(unzipSync(readFileSync(out))['manifest.json']));
+    assert.equal(m.art, undefined);
+    assert.match(r.stdout, /\[ \] no art: /);
+    // control: one picture does write it
+    writeFileSync(join(art, 'icon.png'), png(512, 512));
+    const r2 = run(PACK, ['--wasm', wasm, '--art', art, '-o', out]);
+    assert.deepEqual(JSON.parse(new TextDecoder().decode(unzipSync(readFileSync(out))['manifest.json'])).art, { icon: 'art/icon.png' });
+    assert.equal(r2.status, 0);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
