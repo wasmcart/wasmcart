@@ -1,4 +1,5 @@
-// Builds testcart/testcart.wasc from testcart.c (see the comment there).
+// Builds testcart/testcart.wasc from testcart.c (see the comment there). Its launcher art in testcart/art/ is
+// made by scripts/testcart-art.mjs.
 //
 //   WASM_CLANG=<a clang with wasm-ld, e.g. emsdk/upstream/bin/clang> node testcart/build.mjs
 //
@@ -23,6 +24,8 @@ try {
     { stdio: 'inherit' });
   execFileSync(process.execPath, [join(HERE, '..', 'bin', 'wasmcart-pack.js'), '--wasm', wasm,
     '--name', 'testcart', '--title', 'wasmcart test cart', '--version', version,
+    '--description', 'Four pads, touch, mouse, keyboard, sound, rumble and saves on one screen: what a host gives a cart, at a glance.',
+    '--author', 'Luis Montes',
     '--art', join(HERE, 'art'), '--width', '640', '--height', '360', '--players', '4',
     '--controls', 'dpad,a,b,x,y,l,r,start,select,left_stick,right_stick,left_trigger,right_trigger,l3,r3',
     '-o', join(HERE, 'testcart.wasc')], { stdio: 'inherit' });

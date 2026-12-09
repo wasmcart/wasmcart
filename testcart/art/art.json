@@ -1,0 +1,25 @@
+{
+  "icon": "icon.png",
+  "cover": "cover.png",
+  "background": "background.png",
+  "logo": "logo.png",
+  "title": "title.png",
+  "screenshots": [
+    {
+      "path": "screenshot-1.png",
+      "label": "Four pads at once: every button, stick and trigger lit, each pad playing its own note on the scope"
+    },
+    {
+      "path": "screenshot-2.png",
+      "label": "The mouse and three fingers leave numbered trails, with their event counts"
+    },
+    {
+      "path": "screenshot-3.png",
+      "label": "Pad 1 alone: both sticks, both triggers and L, which sends its notes to the left channel"
+    },
+    {
+      "path": "screenshot-4.png",
+      "label": "Holding SELECT and START for three seconds clears the save"
+    }
+  ]
+}
