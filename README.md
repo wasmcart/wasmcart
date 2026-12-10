@@ -840,6 +840,7 @@ smallest carts anyone can produce. A complete Zig cart that fills the screen is
 |---|---|
 | Rust | [wasmcart-rust](https://github.com/wasmcart/wasmcart-rust) - `no_std` bindings, `wc_cart!` macro |
 | Zig | [wasmcart-zig](https://github.com/wasmcart/wasmcart-zig) - freestanding bindings, comptime `Cart(.{...})` |
+| Kotlin | [wasmcart-kotlin](https://github.com/wasmcart/wasmcart-kotlin) - Kotlin/Wasm bindings, Compose-style drawing, a guide to porting AI Studio Android games |
 | C / C++ | this repo's [`include/`](include/), or [wasmcart-sdl2](https://github.com/wasmcart/wasmcart-sdl2) to port an existing SDL game |
 
 Whatever the language, a cart for players also carries its art (an icon, a
@@ -1035,6 +1036,7 @@ are separate repos, all running the *same* carts. Full list:
 | [**wasmcart-godot**](https://github.com/wasmcart/wasmcart-godot) | write games in GDScript - Godot 4 compiled to standalone WebAssembly |
 | [**wasmcart-rust**](https://github.com/wasmcart/wasmcart-rust) | write games in Rust - `no_std` bindings + a `wc_cart!` macro, no runtime and no allocator |
 | [**wasmcart-zig**](https://github.com/wasmcart/wasmcart-zig) | write games in Zig - freestanding bindings + a comptime `Cart(.{...})` helper |
+| [**wasmcart-kotlin**](https://github.com/wasmcart/wasmcart-kotlin) | write games in Kotlin - Kotlin/Wasm bindings, Compose-style 2D drawing, GLES3, sound; ports Android games from Google AI Studio |
 | [**wasmcart-libretro**](https://github.com/wasmcart/wasmcart-libretro) | libretro core - run carts in RetroArch / RetroDECK |
 | [**wasmcart-native**](https://github.com/wasmcart/wasmcart-native) | native host built on libnode - a standalone player with no Node install |
 | [**build-libnode**](https://github.com/wasmcart/build-libnode) | precompiled libnode for V8-WASM use, the substrate the native host builds on |
