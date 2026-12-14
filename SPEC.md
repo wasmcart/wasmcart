@@ -113,7 +113,8 @@ on a later host unchanged. A packer MAY warn about a field it does not know
 ### Fields
 
 **`players`** (integer, optional, default: 1)
-- How many gamepad inputs the game uses (1-4)
+- The most pads the game reads at the same time (1-4); a game that passes one
+  pad between players counts as 1
 
 **`controls`** (array of strings, optional)
 - Which parts of the standard pad the game actually reads. The pad ABI is
