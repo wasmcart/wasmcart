@@ -317,6 +317,11 @@ function hostQuality(q) {
   return q;
 }
 
+// The largest side of a GPU cart's frame a runtime resize may ask for (SPEC.md
+// "Resolution changes"): 8K across. The value is read from cart memory, so it
+// is bounded before a framebuffer of that size is allocated.
+const MAX_GPU_FRAME_SIDE = 8192;
+
 export class CartHostWeb {
   /** Cap per debug-event ring (log / marks) between drains. */
   static MAX_DEBUG_EVENTS = MAX_DEBUG_EVENTS;
@@ -2776,6 +2781,10 @@ export class CartHostWeb {
    * host reporting a resolution whose pixels do not exist.
    */
   _applyResize(newW, newH) {
+    // A GPU cart's frame is the GL default framebuffer or the WebGPU surface,
+    // not fb_ptr: the bound check does not apply (SPEC.md "Resolution
+    // changes", GPU carts).
+    if (this._gpuFrame()) return this._applyGpuResize(newW, newH);
     // Float math first: w*h*4 can exceed 2^32 and wrap in int math, turning an
     // absurd size into a small, plausible-looking one.
     const needed = newW * newH * 4;
@@ -2794,6 +2803,53 @@ export class CartHostWeb {
     }
     this.info.width = newW;
     this.info.height = newH;
+    return true;
+  }
+
+  /** The cart's frame is on the GPU: it declares gpu_api 1 or 2 and this host
+   *  runs it on GL or WebGPU (a dual cart declares 2 and may run on GL). */
+  _gpuFrame() {
+    const api = this.info?.gpuApi;
+    return (api === 1 || api === 2) && (this.usesGL || this.usesWgpu);
+  }
+
+  /**
+   * A GPU cart changed its size (SPEC.md "Resolution changes", GPU carts).
+   * See the node host for the rationale. GL here has two cases:
+   *
+   * - redirect: the redirect framebuffer takes the new size, so the next
+   *   frame is drawn whole and the blit scales it into the canvas (the page
+   *   resizes its canvas from the frame size runFrame returns, as before);
+   * - direct present: the canvas IS the cart's default framebuffer (the page
+   *   sized it to the cart), so the host gives the canvas the new size. It
+   *   stays direct: the cart keeps drawing straight into it.
+   *
+   * WebGPU: the cart reconfigured its surface, which sized the canvas.
+   */
+  _applyGpuResize(newW, newH) {
+    const max = this.maxGpuFrameSide ?? MAX_GPU_FRAME_SIDE;
+    if (!(newW <= max && newH <= max)) {
+      if (!this._resizeRejected) {
+        this._resizeRejected = true;
+        console.warn(
+          `wasmcart: cart requested a ${newW}x${newH} frame, over this host's ` +
+          `${max} limit per side; keeping ${this.info.width}x${this.info.height}.`
+        );
+      }
+      return false;
+    }
+    this.info.width = newW;
+    this.info.height = newH;
+    if (this.usesGL && this._glFuncs?._setupRedirectFBO) {
+      if (this._glFuncs._isDirectPresent?.()) {
+        const canvas = (this._ownedGl || this._callerGl)?.canvas;
+        if (canvas && (canvas.width !== newW || canvas.height !== newH)) {
+          canvas.width = newW;
+          canvas.height = newH;
+        }
+      }
+      this._glFuncs._setupRedirectFBO(newW, newH);
+    }
     return true;
   }
 

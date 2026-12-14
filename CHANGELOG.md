@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.47.2
+
+**The hosts follow a GPU cart that changes its resolution at runtime.** SPEC.md "Resolution changes" lets a GPU cart
+(`gpu_api` 1 or 2) change size by resizing its frame and writing the size into `wc_info_t`, which the host re-reads
+after every `wc_render`. `CartHost` and `CartHostWeb` took the numbers and left the GL redirect framebuffer at the size
+the cart had at load, so a cart that grew drew its larger frame into the old one: the host showed, and every reader
+got, the bottom-left corner of the picture stretched to the new size. Now the redirect framebuffer takes the new size
+between the two frames (its GL names are kept and their storage re-specified, as at load), so the next frame is whole.
+In a browser with direct present (a canvas the cart's size) the host gives the canvas the new size and stays direct;
+with the redirect the page resizes its canvas from the size `runFrame` returns, as before, and the frame is scaled
+into it meanwhile. A dual cart (`gpu_api` 2) that the host runs on GL is handled the same way. WebGPU carts already
+worked: the cart reconfigures its own surface, and only the reported size moves.
+
+A GPU cart's size is no longer held to the `fb_ptr` bound (its frame is not there, as the SPEC says); it is still
+untrusted input, so a side over 8192 (`host.maxGpuFrameSide` changes it) is refused, with one warning, and the
+previous size kept. Software carts are checked as before.
+
+Tests: test/gpu-resize.test.js (Node, a real GL context: a grow, another aspect, a shrink, a dual cart on GL, direct
+present, the refusal) and the "GPU resize" checks of test/browser.test.mjs (Chromium: redirect, a page that follows
+the frame size, direct present, a dual cart), on the new fixtures glresize.wasc and glresize_dual.wasc. Each has a
+control with the old behaviour, which must not show the picture.
+
 ## 0.47.1
 
 **`wasmcart-pack --art` with a `--source` tree, and an art directory with no pictures.** An `--art` directory

@@ -290,6 +290,11 @@ function hostQuality(q) {
   return q;
 }
 
+// The largest side of a GPU cart's frame a runtime resize may ask for (SPEC.md
+// "Resolution changes"): 8K across. The value is read from cart memory, so it
+// is bounded before a framebuffer of that size is allocated.
+const MAX_GPU_FRAME_SIDE = 8192;
+
 export class CartHost {
   /** Cap per debug-event ring (log / marks) between drains. */
   static MAX_DEBUG_EVENTS = MAX_DEBUG_EVENTS;
@@ -2772,6 +2777,10 @@ export class CartHost {
    * that works rather than the host describing a frame that does not exist.
    */
   _applyResize(newW, newH) {
+    // A GPU cart (gpu_api 1 or 2) draws its frame on the GPU: the GL default
+    // framebuffer or the WebGPU surface, not fb_ptr, so the bound check
+    // below does not apply to it (SPEC.md "Resolution changes", GPU carts).
+    if (this._gpuFrame()) return this._applyGpuResize(newW, newH);
     // Multiply in floats first: w*h*4 can exceed 2^32 and wrap in int math,
     // which would turn an absurd size into a small, plausible-looking one.
     const needed = newW * newH * 4;
@@ -2791,6 +2800,50 @@ export class CartHost {
     }
     this.info.width = newW;
     this.info.height = newH;
+    return true;
+  }
+
+  /** The cart's frame is on the GPU: it declares gpu_api 1 or 2 and this host
+   *  runs it on GL or WebGPU (a dual cart declares 2 and may run on GL). */
+  _gpuFrame() {
+    const api = this.info?.gpuApi;
+    return (api === 1 || api === 2) && (this.usesGL || this.usesWgpu);
+  }
+
+  /**
+   * A GPU cart changed its size (SPEC.md "Resolution changes", GPU carts).
+   *
+   * GL: the cart's default framebuffer is the host's redirect framebuffer,
+   * which was made at the size the cart had at load. A cart that grows
+   * without the redirect growing draws into the old one: only the
+   * bottom-left corner of its picture lands in it, and every reader of the
+   * frame (a screenshot, a window) gets that corner. So the redirect takes
+   * the new size here, between two frames; the frame just drawn is gone with
+   * the old storage, and the next one is the first at the new size.
+   *
+   * WebGPU: the cart resized its own surface (wgpuSurfaceConfigure), so the
+   * frame the host reads already has the size; only the reported size moves.
+   *
+   * The numbers come from cart memory, so they are still untrusted: a side
+   * over the limit below is rejected and the previous size kept.
+   */
+  _applyGpuResize(newW, newH) {
+    const max = this.maxGpuFrameSide ?? MAX_GPU_FRAME_SIDE;
+    if (!(newW <= max && newH <= max)) {
+      if (!this._resizeRejected) {
+        this._resizeRejected = true;
+        console.warn(
+          `wasmcart: cart requested a ${newW}x${newH} frame, over this host's ` +
+          `${max} limit per side; keeping ${this.info.width}x${this.info.height}.`
+        );
+      }
+      return false;
+    }
+    this.info.width = newW;
+    this.info.height = newH;
+    if (this.usesGL && this._glRedirected && this._glFuncs?._setupRedirectFBO) {
+      this._glFuncs._setupRedirectFBO(newW, newH);
+    }
     return true;
   }
 

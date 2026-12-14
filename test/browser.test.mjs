@@ -569,6 +569,73 @@ check('direct present: picture (red top, green left, white corner)', direct.matc
 check('direct present: same picture as the redirect path', direct.match.sample, direct.optOut.sample);
 check('direct present: same picture as a scaled redirect', direct.match.sample, direct.mismatch.sample);
 
+// ─── a GPU cart changes its resolution at runtime (SPEC.md "Resolution changes") ─
+// glresize (test/fixtures/glresize.c) starts at 256x192 and asks for 512x384
+// when pad A is held: red top bar, green left bar, white top-left square and
+// a magenta square in the bottom-RIGHT corner at whatever size it draws. Run
+// the three ways a page presents a GL cart:
+//   redirect   the canvas is not the cart's size, and the page leaves it alone
+//   page       redirect, and the page resizes its canvas from the frame size
+//              runFrame returns (what play.wasmcart.org's player does)
+//   direct     the canvas is the cart's size: the host resizes it, stays direct
+// and once as the host before this (its redirect keeps its first size), which
+// must NOT show the picture.
+const resize = await page.evaluate(async () => {
+  const { CartHostWeb } = await import('/web.js');
+  const PAD = (b) => [{ connected: true, buttons: b }];
+  const run = async (cw, ch, mode, cart = 'glresize', opts = {}) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = cw; canvas.height = ch;
+    const gl = canvas.getContext('webgl2', { antialias: false, depth: true, stencil: true, preserveDrawingBuffer: false });
+    const host = new CartHostWeb();
+    await host.load(`/test/fixtures/${cart}.wasc`, { glBackend: gl, preferredWidth: 256, preferredHeight: 192, ...opts });
+    if (mode === 'old') host._applyGpuResize = function (w, h) { this.info.width = w; this.info.height = h; return true; };
+    const frame = (b) => {
+      const f = host.runFrame(PAD(b));
+      if (mode === 'page' && (canvas.width !== f.width || canvas.height !== f.height)) { canvas.width = f.width; canvas.height = f.height; }
+      return f;
+    };
+    // the canvas as presented, read in the frame's task: cart coordinates (y down over w x h) mapped into it
+    const sample = (w, h) => {
+      const px = (x, y) => {
+        const out = new Uint8Array(4);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+        const cx = Math.floor((x + 0.5) * canvas.width / w), cy = canvas.height - 1 - Math.floor((y + 0.5) * canvas.height / h);
+        gl.readPixels(cx, cy, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+        return Array.from(out.slice(0, 3)).map((v) => (v > 128 ? 1 : 0)).join('');
+      };
+      return { topBar: px(w >> 1, 3), leftBar: px(3, h >> 1), corner: px((w >> 3) + 24, (h >> 3) + 24), farCorner: px(w - 8, h - 8), middle: px(w >> 1, h >> 1) };
+    };
+    frame(0);
+    frame(0); // (a page that resized its canvas after the first frame cleared it: the second is the one it shows)
+    const before = { sample: sample(256, 192), isDirect: host._glFuncs._isDirectPresent(), canvas: [canvas.width, canvas.height] };
+    const announced = frame(1);
+    frame(0);
+    frame(0);
+    const info = host.getInfo();
+    const after = { sample: sample(512, 384), isDirect: host._glFuncs._isDirectPresent(), canvas: [canvas.width, canvas.height],
+      info: [info.width, info.height], announced: [announced.width, announced.height], buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight] };
+    host.destroy();
+    return { before, after };
+  };
+  return { redirect: await run(320, 240, ''), page: await run(320, 240, 'page'), direct: await run(256, 192, ''), old: await run(320, 240, 'old'),
+    // the same cart as a dual one (gpu_api 2) that the host runs on GL
+    dual: await run(320, 240, 'page', 'glresize_dual', { wgpu: false }) };
+});
+const WHOLE = { topBar: '100', leftBar: '010', corner: '111', farCorner: '101', middle: '000' };
+check('GPU resize: the picture at load (redirect, page, direct)', [resize.redirect.before.sample, resize.page.before.sample, resize.direct.before.sample], [WHOLE, WHOLE, WHOLE]);
+check('GPU resize: the host reports the size the cart announced', [resize.redirect.after.announced, resize.redirect.after.info], [[512, 384], [512, 384]]);
+check('GPU resize, redirect: the whole 512x384 frame, scaled into the canvas the page left alone',
+      [resize.redirect.after.sample, resize.redirect.after.canvas, resize.redirect.after.isDirect], [WHOLE, [320, 240], false]);
+check('GPU resize, a page that follows the frame size: a 512x384 canvas, the whole frame',
+      [resize.page.after.sample, resize.page.after.canvas, resize.page.after.buffer], [WHOLE, [512, 384], [512, 384]]);
+check('GPU resize, direct present: the host resized the canvas and stayed direct, the whole frame',
+      [resize.direct.before.isDirect, resize.direct.after.isDirect, resize.direct.after.canvas, resize.direct.after.sample], [true, true, [512, 384], WHOLE]);
+check('GPU resize, a dual cart (gpu_api 2) on GL: a 512x384 canvas, the whole frame',
+      [resize.dual.after.sample, resize.dual.after.canvas, resize.dual.after.info], [WHOLE, [512, 384], [512, 384]]);
+check('GPU resize control: a redirect that keeps its first size does not show the frame (no far corner, no top bar)',
+      [resize.old.after.sample.farCorner === '101', resize.old.after.sample.topBar === '100'], [false, false]);
+
 // ─── glCompressedTexImage3D and glGetStringi (test/gl-compressed-array.test.js) ─
 // bc7array uploads a 2-layer BC7 array a mip level at a time and draws three
 // columns: layer 0 red, layer 1 green, layer 1 level 1 blue. The control run
