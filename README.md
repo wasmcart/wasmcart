@@ -1,6 +1,6 @@
 # wasmcart
 
-**A virtual cartridge format for safe, portable games.** A wasmcart cart is a
+**An open WebAssembly (wasm) game format: virtual cartridges for safe, portable games.** A wasmcart cart is a
 standalone WebAssembly module - a self-contained game that owns its own memory and
 talks to the outside world only through a tiny, well-defined contract: the host
 writes input + timing, calls `wc_render()` each frame, and reads back pixels and
