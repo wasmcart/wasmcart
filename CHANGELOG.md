@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.47.3
+
+Correct the npm repository link to point to the wasmcart organization. Document how to test a resolution change and run the cartridge checklist before publishing. The ABI remains at version 4.
+
 ## 0.47.2
 
 **The hosts follow a GPU cart that changes its resolution at runtime.** SPEC.md "Resolution changes" lets a GPU cart

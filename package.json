@@ -1,6 +1,6 @@
 {
   "name": "wasmcart",
-  "version": "0.47.2",
+  "version": "0.47.3",
   "description": "WASM cartridge host - load and run sandboxed .wasm and .wasc game carts",
   "type": "module",
   "main": "index.js",
@@ -48,7 +48,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/monteslu/wasmcart.git"
+    "url": "git+https://github.com/wasmcart/wasmcart.git"
   },
   "engines": {
     "node": ">=22.0.0"

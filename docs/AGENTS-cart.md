@@ -92,7 +92,8 @@ else as a `-dev` build. `--version` overrides it.
   saves, to tell a host problem from a game problem.
 - Test the packed `.wasc`, and in a browser host as well as Node when the
   game targets the web (`wasmcart/web`, `CartHostWeb`).
-- Read every warning the pack prints, and the checklist after it.
+- Read the pack warnings. Run `npx wasmcart check game.wasc --strict` on the final file before release. Fix missing entries, mislabeled screenshots and art problems.
+- If the game lets players change resolution, test growing, shrinking and changing aspect ratio on Node and in the browser. Check the whole image, including the corners, after each switch.
 
 ## References
 

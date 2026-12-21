@@ -32,7 +32,9 @@ This repository is the **specification** and its **reference implementations**.
 4. **Check**: `npx wasmcart check game.wasc` lists what the cart still lacks.
 5. **Play**: `npx wasmcart game.wasc`, or `--frames 300 --shot out.png` headless.
 
-Agents making a cart: [docs/AGENTS-cart.md](docs/AGENTS-cart.md).
+For automated releases, run `npx wasmcart check game.wasc --strict`. It exits with a nonzero status for missing checklist items or problems. A normal pack still succeeds if artwork is missing.
+
+Agents making a cart can follow [the cart development guide](docs/AGENTS-cart.md).
 
 ## Reference implementations
 
@@ -368,6 +370,8 @@ The host reads those dimensions from `wc_get_info()`, which it calls **before** 
 These dimensions define:
 - **2D carts**: the framebuffer size in pixels (ARGB8888, `width × height × 4` bytes)
 - **GL carts**: the viewport/render target dimensions for GL calls
+
+**Changing size during play.** Resize the render target and set the same width and height in `wc_info_t`. For a WebGPU surface, call `wgpuSurfaceConfigure` with the new dimensions. For a software framebuffer, allocate enough space before increasing the dimensions. The Node and browser hosts read the size after each `wc_render()`. Test a larger size, a different aspect ratio and a return to the original size. Check all four corners of the image after each change. See [Resolution changes](SPEC.md#resolution-changes).
 
 **Display scaling** is the host's responsibility:
 - The host creates its display surface at whatever size it wants (its own preferred resolution, fullscreen, user-resizable window, etc.)
