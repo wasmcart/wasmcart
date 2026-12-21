@@ -172,7 +172,11 @@ dependencies power the CLI, they are not required by the embedding API.
 directly, GL and WebGPU carts by reading their frame back. Frames are turned
 into text by [chafa](https://hpjansson.org/chafa/) (through
 [`chafa-wasm`](https://www.npmjs.com/package/chafa-wasm),
-in a worker thread so the cart's 60 Hz logic never waits on it). The options
+in a worker thread so the cart's 60 Hz logic never waits on it). Game
+controllers (up to four, each its own pad) and sound go through SDL with no
+window, so a pad works without the terminal having focus; the keyboard plays
+pad 0 alongside the first controller and needs the terminal focused. With no
+SDL or no device the player is keyboard-only and silent. The options
 have the same names and values as [retroemu](https://github.com/monteslu/retroemu)'s
 terminal player, so flags carry over between the two:
 

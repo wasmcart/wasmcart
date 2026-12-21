@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.48.0
+
+**The terminal player (`--term`) reads game controllers and plays sound.** It took key presses from the terminal
+only and dropped the cart's audio unless `--wav` asked for it, so a pad did nothing and every cart played silent. It
+now opens SDL with no window, as retroemu's terminal player does: up to four controllers, each its own pad, opened as
+SDL reports them (hot-plug included), with rumble, through the same pad slots as the windowed player; the keyboard
+plays pad 0 alongside the first controller. Audio is queued to an SDL playback device, at most 80 ms behind. With no
+window, SDL never drops controller input for lack of focus, so a pad works while another app is in front; keys still
+need the terminal focused. No SDL or no device leaves the keyboard-only, silent player. The ABI remains at version 4.
+
 ## 0.47.3
 
 Correct the npm repository link to point to the wasmcart organization. Document how to test a resolution change and run the cartridge checklist before publishing. The ABI remains at version 4.

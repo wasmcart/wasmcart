@@ -3,7 +3,8 @@
  * wasmcart-play - run a .wasc cart (or a dev-mode cart DIRECTORY) right in
  * the terminal, no native host required. Video renders as text through chafa
  * (ASCII on black by default; --symbols picks the glyph set) or as wasmcart's
- * own ANSI half-blocks (--symbols halfblock); the keyboard drives pad 0.
+ * own ANSI half-blocks (--symbols halfblock); the keyboard drives pad 0, and
+ * game controllers and sound go through SDL with no window.
  * Also a headless runner for scripting: step N frames, dump a PNG
  * screenshot and/or a WAV of the audio, exit.
  *
@@ -40,6 +41,7 @@
 import { CartHost } from '../src/CartHost.js';
 import { BUTTON } from '../src/abi.js';
 import { savPathFor, loadSave, makeSaver } from '../src/save.js';
+import { createPadSlots } from '../src/padSlots.js';
 import { downloadRemoteCart, isRemoteCart } from '../src/remoteCart.js';
 import { writeFileSync } from 'fs';
 import { DEFAULT_TERM, checkTermOptions, fitCells } from '../src/term/options.js';
@@ -353,21 +355,60 @@ async function main() {
   const info = host.getInfo();
   const held = new Map(); // button name → frames left
   const audioChunks = [];
+
+  /*
+   * Controllers and sound for the interactive terminal player, through SDL
+   * with no window, as retroemu's terminal player does. The terminal itself
+   * can only deliver key presses, so without this a pad did nothing and the
+   * cart played silent. Both are optional: no SDL, no device, or a headless
+   * run leaves the keyboard-only, silent player it always was.
+   */
+  let padSlots = null, audioDev = null;
+  const AUDIO_QUEUE_MAX = (info.audioSampleRate || 48000) * 4 * 0.08; // 80 ms of s16 stereo
+  if (!(opt.frames > 0) && process.stdout.isTTY) {
+    let sdl = null;
+    try { sdl = (await import('@kmamal/sdl')).default; } catch { /* no SDL: keyboard only, silent */ }
+    if (sdl) {
+      // Pads are opened as SDL reports them (deviceAdd), never once at
+      // startup: on macOS the device list fills a second or two late.
+      try {
+        padSlots = createPadSlots(sdl.controller, {
+          added() { host.inputChanged(); },
+        });
+      } catch { /* controllers are optional */ }
+      const rumbler = (padId) => { const c = padSlots?.controller(padId); return c && c.hasRumble ? c : null; };
+      host.setRumbleHandler({
+        hasRumble: (padId) => !!rumbler(padId),
+        rumble: (padId, low, high, ms) => rumbler(padId)?.rumble(low, high, ms),
+        stopRumble: (padId) => rumbler(padId)?.stopRumble(),
+      });
+      try {
+        audioDev = sdl.audio.openDevice({ type: 'playback' }, {
+          channels: 2, frequency: info.audioSampleRate || 48000, format: 's16lsb', buffered: 2048,
+        });
+        audioDev.play();
+      } catch { /* no audio device: the cart plays silent */ }
+    }
+  }
+
   const pad = () => {
     let buttons = 0;
     for (const [name, left] of held) {
       if (left > 0) { buttons |= BUTTON[name]; held.set(name, left - 1); }
     }
-    return [{ connected: true, buttons }];
+    // the keyboard plays pad 0 together with the first controller
+    return padSlots ? padSlots.pads(buttons) : [{ connected: true, buttons }];
   };
 
   let frame = null;
   const step = () => {
     frame = host.runFrame(pad());
     if (host.gpuLost) return;
-    if (opt.wav) {
+    if (opt.wav || audioDev) {
       const a = toInt16(frame.audio);
-      if (a) audioChunks.push(a);
+      if (a && opt.wav) audioChunks.push(a);
+      // more than AUDIO_QUEUE_MAX behind is dropped, not queued without end
+      if (a && audioDev && audioDev.queued <= AUDIO_QUEUE_MAX) audioDev.enqueue(Buffer.from(a.buffer, a.byteOffset, a.byteLength));
     }
   };
 
@@ -421,6 +462,8 @@ async function main() {
     persistSave(); // before destroy() -- getSaveData reads the cart's memory
     process.stdout.write('\x1b[?25h\x1b[0m\x1b[2J\x1b[H'); // cursor back, clear
     if (process.stdin.isTTY) process.stdin.setRawMode(false);
+    try { audioDev?.close(); } catch { /* already gone */ }
+    try { padSlots?.close(); } catch { /* already gone with the hardware */ }
     renderer.close();
     host.destroy();
     remoteCart?.cleanup();
